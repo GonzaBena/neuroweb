@@ -57,12 +57,12 @@ export async function handleAgentsRoutes(req, res, pathname, context) {
     const id = decodeURIComponent(match[1]);
 
     if (match[2] === 'decision') {
-      const { behavior } = await readJsonBody(req);
+      const { behavior, requestId } = await readJsonBody(req);
       if (behavior !== 'allow' && behavior !== 'deny') {
         sendJson(res, 400, { error: 'La decisión debe ser allow o deny.' });
         return true;
       }
-      if (!agentRegistry.decide(id, behavior)) {
+      if (!agentRegistry.decide(id, behavior, requestId)) {
         sendJson(res, 409, { error: 'Ese pedido ya se respondió.' });
         return true;
       }

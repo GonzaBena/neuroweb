@@ -54,9 +54,11 @@ test('requestPermission se resuelve con decide; la segunda decisión falla', asy
     { hasViewers: true }
   );
   assert.equal(r.list()[0].status, 'needs');
-  assert.deepEqual(r.list()[0].pending, { kind: 'permission', tool: 'Bash', input: { command: 'ls' } });
-  assert.equal(r.decide('a', 'allow'), true);
-  assert.equal(r.decide('a', 'deny'), false);
+  const { requestId: _id, ...shown } = r.list()[0].pending;
+  assert.deepEqual(shown, { kind: 'permission', tool: 'Bash', input: { command: 'ls' } });
+  const { requestId } = r.list()[0].pending;
+  assert.equal(r.decide('a', 'allow', requestId), true);
+  assert.equal(r.decide('a', 'deny', requestId), false);
   assert.equal(await p, 'allow');
   assert.equal(r.list()[0].pending, null);
   assert.equal(r.list()[0].status, 'working');
@@ -74,13 +76,12 @@ test('requestPermission: timeout, abort y sin viewers devuelven null', async () 
   assert.equal(r.list()[0].pending, null);
 
   assert.equal(await r.requestPermission(ev('PermissionRequest'), { hasViewers: false }), null);
-  assert.equal(r.list()[0].status, 'working');
 });
 
-test('un evento nuevo de la sesión resuelve el permiso pendiente con null', async () => {
+test('Stop resuelve el permiso pendiente con null', async () => {
   const r = new AgentRegistry({ isAlive: () => true });
   const p = r.requestPermission(ev('PermissionRequest'), { hasViewers: true });
-  r.ingest(ev('PostToolUse', { tool_name: 'Bash' }));
+  r.ingest(ev('Stop'));
   assert.equal(await p, null);
   assert.equal(r.list()[0].pending, null);
 });
@@ -103,4 +104,48 @@ test('list ordena por actividad más reciente', () => {
   r.ingest(ev('SessionStart', { session_id: 'viejo' }));
   r.ingest(ev('SessionStart', { session_id: 'nuevo' }));
   assert.deepEqual(r.list().map((a) => a.id), ['nuevo', 'viejo']);
+});
+
+test('decide exige el requestId del pedido que se mostró', async () => {
+  const r = new AgentRegistry({ isAlive: () => true });
+  const first = r.requestPermission(ev('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'ls' } }), { hasViewers: true });
+  const shownId = r.list()[0].pending.requestId;
+  assert.ok(shownId);
+  const second = r.requestPermission(ev('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'rm -rf build' } }), { hasViewers: true });
+  assert.equal(await first, null);
+  assert.notEqual(r.list()[0].pending.requestId, shownId);
+  assert.equal(r.decide('a', 'allow', shownId), false);
+  assert.equal(r.decide('a', 'allow', r.list()[0].pending.requestId), true);
+  assert.equal(await second, 'allow');
+});
+
+test('actividad paralela y Notification no cancelan el permiso pendiente', async () => {
+  const r = new AgentRegistry({ isAlive: () => true });
+  const p = r.requestPermission(ev('PermissionRequest', { tool_name: 'Bash', tool_input: { command: 'ls' } }), { hasViewers: true });
+  r.ingest(ev('PreToolUse', { tool_name: 'Read', tool_input: { file_path: '/x' } }));
+  r.ingest(ev('PostToolUse', { tool_name: 'Read', tool_input: { file_path: '/x' } }));
+  r.ingest(ev('Notification', { notification_type: 'permission_prompt' }));
+  assert.equal(r.list()[0].status, 'needs');
+  assert.equal(r.list()[0].pending.kind, 'permission');
+  r.ingest(ev('PostToolUse', { tool_name: 'Bash', tool_input: { command: 'ls' } }));
+  assert.equal(await p, null);
+  assert.equal(r.list()[0].pending, null);
+});
+
+test('un permiso que pasa a la terminal deja la tarjeta en needs', async () => {
+  const r = new AgentRegistry({ permissionTimeoutMs: 10, isAlive: () => true });
+  assert.equal(await r.requestPermission(ev('PermissionRequest'), { hasViewers: true }), null);
+  assert.equal(r.list()[0].status, 'needs');
+  assert.equal(r.list()[0].pending, null);
+  assert.equal(await r.requestPermission(ev('PermissionRequest'), { hasViewers: false }), null);
+  assert.equal(r.list()[0].status, 'needs');
+});
+
+test('releaseAll libera todos los permisos pendientes hacia la terminal', async () => {
+  const r = new AgentRegistry({ isAlive: () => true });
+  const p1 = r.requestPermission(ev('PermissionRequest'), { hasViewers: true });
+  const p2 = r.requestPermission(ev('PermissionRequest', { session_id: 'b' }), { hasViewers: true });
+  r.releaseAll();
+  assert.deepEqual(await Promise.all([p1, p2]), [null, null]);
+  assert.ok(r.list().every((a) => a.status === 'needs' && a.pending === null));
 });

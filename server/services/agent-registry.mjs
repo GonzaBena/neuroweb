@@ -4,7 +4,9 @@
  * pendientes (long-poll) hasta que el iPad decide, vence el plazo o se cancelan.
  */
 
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 
 /** Notificaciones que significan "el agente está esperando que hagas algo". */
 const NEEDS_NOTIFICATIONS = new Set(['permission_prompt', 'agent_needs_input', 'elicitation_dialog']);
@@ -21,7 +23,7 @@ function defaultIsAlive(pid) {
 
 export class AgentRegistry extends EventTarget {
   #sessions = new Map();
-  /** session_id → { resolve } del permiso que espera decisión */
+  /** session_id → { requestId, pending, resolve } del permiso que espera decisión */
   #waiting = new Map();
 
   constructor({ permissionTimeoutMs = 120_000, isAlive = defaultIsAlive, now = Date.now } = {}) {
@@ -36,9 +38,10 @@ export class AgentRegistry extends EventTarget {
     const id = event?.session_id;
     if (!id) return;
 
-    // Cualquier novedad de una sesión con un permiso pendiente significa que se
-    // respondió por otro lado: el long-poll ya no tiene sentido.
-    if (this.#waiting.has(id)) this.#settle(id, null, { emit: false });
+    // Solo cierran el permiso pendiente los eventos que prueban que ese pedido
+    // terminó. La actividad de subagentes en paralelo o una Notification no.
+    const waiting = this.#waiting.get(id);
+    if (waiting && this.#finishes(waiting.pending, event)) this.#settle(id, null, { emit: false });
 
     if (event.hook_event_name === 'SessionEnd') {
       this.#sessions.delete(id);
@@ -79,7 +82,28 @@ export class AgentRegistry extends EventTarget {
       default:
         break;
     }
+
+    // Un permiso sigue esperando: la tarjeta queda roja con ese pedido
+    const still = this.#waiting.get(id);
+    if (still) {
+      agent.status = 'needs';
+      agent.pending = still.pending;
+    }
     this.#emit();
+  }
+
+  /** ¿Este evento demuestra que el pedido de permiso `pending` ya terminó? */
+  #finishes(pending, event) {
+    switch (event.hook_event_name) {
+      case 'UserPromptSubmit':
+      case 'Stop':
+      case 'SessionEnd':
+        return true;
+      case 'PostToolUse':
+        return event.tool_name === pending.tool && isDeepStrictEqual(event.tool_input ?? null, pending.input);
+      default:
+        return false;
+    }
   }
 
   /**
@@ -95,20 +119,25 @@ export class AgentRegistry extends EventTarget {
     agent.lastTool = event.tool_name || agent.lastTool;
 
     if (!hasViewers || signal?.aborted) {
-      agent.status = 'working';
+      // Nadie mira: el pedido pasa al diálogo de la terminal, que igual te espera
+      agent.status = 'needs';
       agent.pending = null;
       this.#emit();
       return Promise.resolve(null);
     }
 
+    const requestId = randomUUID();
+    const pending = { kind: 'permission', tool: event.tool_name ?? null, input: event.tool_input ?? null, requestId };
     agent.status = 'needs';
-    agent.pending = { kind: 'permission', tool: event.tool_name ?? null, input: event.tool_input ?? null };
+    agent.pending = pending;
 
     const promise = new Promise((resolve) => {
       const timer = setTimeout(() => this.#settle(id, null), this.permissionTimeoutMs);
       const onAbort = () => this.#settle(id, null);
       signal?.addEventListener('abort', onAbort, { once: true });
       this.#waiting.set(id, {
+        requestId,
+        pending,
         resolve: (value) => {
           clearTimeout(timer);
           signal?.removeEventListener('abort', onAbort);
@@ -120,11 +149,21 @@ export class AgentRegistry extends EventTarget {
     return promise;
   }
 
-  /** Responde el permiso pendiente de `id`. false si no había ninguno. */
-  decide(id, behavior) {
-    if (!this.#waiting.has(id)) return false;
+  /**
+   * Responde el permiso pendiente de `id`. false si no hay ninguno o si `requestId`
+   * no es el del pedido actual (la hoja mostraba otro pedido).
+   */
+  decide(id, behavior, requestId) {
+    if (this.#waiting.get(id)?.requestId !== requestId) return false;
     this.#settle(id, behavior);
     return true;
+  }
+
+  /** Libera todos los permisos pendientes hacia la terminal (ya no queda nadie mirando). */
+  releaseAll() {
+    if (this.#waiting.size === 0) return;
+    for (const id of [...this.#waiting.keys()]) this.#settle(id, null, { emit: false });
+    this.#emit();
   }
 
   /** Borra las sesiones cuyo proceso ya no existe. */
@@ -178,7 +217,9 @@ export class AgentRegistry extends EventTarget {
     const agent = this.#sessions.get(id);
     if (agent) {
       agent.pending = null;
-      agent.status = 'working';
+      // Con decisión, el agente sigue trabajando; sin ella, el pedido pasó a la
+      // terminal y el agente te sigue esperando ahí
+      agent.status = value ? 'working' : 'needs';
       agent.updatedAt = this.now();
     }
     waiting.resolve(value);

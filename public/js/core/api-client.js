@@ -8,6 +8,13 @@ export class ApiClient {
     this.store = store;
     this.ws = null;
     this.reconnectTimer = null;
+    // Una pestaña oculta (iPad bloqueado, otra app) no retiene permisos de agentes
+    document.addEventListener('visibilitychange', () => this.#sendVisibility());
+  }
+
+  #sendVisibility() {
+    if (this.ws?.readyState !== WebSocket.OPEN) return;
+    this.ws.send(JSON.stringify({ type: 'visibility', visible: document.visibilityState === 'visible' }));
   }
 
   /** Inicia la carga inicial y abre el canal WebSocket */
@@ -39,6 +46,7 @@ export class ApiClient {
 
     ws.addEventListener('open', () => {
       this.store.setConnection('online');
+      this.#sendVisibility();
     });
 
     ws.addEventListener('message', (event) => {
@@ -173,10 +181,10 @@ export class ApiClient {
   }
 
   /** Responde un permiso pendiente de un agente ('allow' | 'deny') */
-  decideAgent(id, behavior) {
+  decideAgent(id, behavior, requestId) {
     return this.request(`/api/agents/${encodeURIComponent(id)}/decision`, {
       method: 'POST',
-      body: JSON.stringify({ behavior })
+      body: JSON.stringify({ behavior, requestId })
     });
   }
 

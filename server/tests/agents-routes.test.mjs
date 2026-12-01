@@ -22,9 +22,9 @@ async function withServer(fn) {
   const { server, wss, pollTimer } = await startServer(0, '127.0.0.1');
   const sockets = [];
   const base = `http://127.0.0.1:${server.address().port}`;
-  const openViewer = () =>
+  const openViewer = (wsOptions = {}) =>
     new Promise((resolve, reject) => {
-      const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`);
+      const ws = new WebSocket(`${base.replace('http', 'ws')}/ws`, wsOptions);
       const messages = [];
       ws.on('message', (raw) => messages.push(JSON.parse(raw)));
       ws.once('open', () => resolve({ ws, messages }));
@@ -76,13 +76,16 @@ test('flujo HTTP: evento → lista → permiso → decisión', async () => {
     assert.equal(list.agents[0].project, 'Neuroweb');
 
     const perm = post(`${base}/api/agents/permission`, hookEvent('PermissionRequest', { tool_name: 'Bash' }));
-    await waitFor(() =>
-      viewer.messages.find((m) => m.type === 'agents' && m.payload[0]?.status === 'needs')
+    const msg = await waitFor(() =>
+      viewer.messages.find((m) => m.type === 'agents' && m.payload[0]?.pending?.kind === 'permission')
     );
+    const { requestId } = msg.payload[0].pending;
 
-    assert.equal((await post(`${base}/api/agents/a/decision`, { behavior: 'x' })).status, 400);
-    assert.equal((await post(`${base}/api/agents/a/decision`, { behavior: 'deny' })).status, 200);
-    assert.equal((await post(`${base}/api/agents/a/decision`, { behavior: 'deny' })).status, 409);
+    const decide = (body) => post(`${base}/api/agents/a/decision`, body);
+    assert.equal((await decide({ behavior: 'x', requestId })).status, 400);
+    assert.equal((await decide({ behavior: 'allow', requestId: 'otro' })).status, 409);
+    assert.equal((await decide({ behavior: 'deny', requestId })).status, 200);
+    assert.equal((await decide({ behavior: 'deny', requestId })).status, 409);
     assert.deepEqual(await (await perm).json(), { behavior: 'deny' });
   });
 });
@@ -118,4 +121,31 @@ test('abortar el long-poll limpia el pendiente', async () => {
     const list = await (await fetch(`${base}/api/agents`)).json();
     assert.equal(list.agents[0].pending, null);
   });
+});
+
+test('una pestaña oculta no cuenta como viewer', async () => {
+  await withServer(async ({ base, openViewer }) => {
+    const viewer = await openViewer();
+    viewer.ws.send(JSON.stringify({ type: 'visibility', visible: false }));
+    await new Promise((r) => setTimeout(r, 50));
+    const t0 = Date.now();
+    const res = await post(`${base}/api/agents/permission`, hookEvent('PermissionRequest'));
+    assert.deepEqual(await res.json(), { behavior: null });
+    assert.ok(Date.now() - t0 < 200);
+  });
+});
+
+test('un socket que no responde el latido se descarta', async () => {
+  process.env.NEUROWEB_WS_HEARTBEAT_MS = '40';
+  try {
+    await withServer(async ({ base, openViewer }) => {
+      await openViewer({ autoPong: false });
+      const t0 = Date.now();
+      const res = await post(`${base}/api/agents/permission`, hookEvent('PermissionRequest'));
+      assert.deepEqual(await res.json(), { behavior: null });
+      assert.ok(Date.now() - t0 < 1000, 'el pedido se libera al caer el socket zombi');
+    });
+  } finally {
+    delete process.env.NEUROWEB_WS_HEARTBEAT_MS;
+  }
 });

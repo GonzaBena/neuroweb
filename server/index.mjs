@@ -82,6 +82,16 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
   const actionRunner = new ActionRunner(systemControl, appDiscovery);
 
   const clients = new Set();
+  /**
+   * Quién está mirando de verdad: sockets vivos (responden el latido) cuya pestaña
+   * está visible. Un iPad dormido o una pestaña de fondo no retienen permisos.
+   */
+  const viewerState = new WeakMap(); // ws → { alive, visible }
+  const hasViewers = () => [...clients].some((ws) => viewerState.get(ws)?.visible !== false);
+  const releaseIfUnwatched = () => {
+    if (!hasViewers()) agentRegistry.releaseAll();
+  };
+
   const agentRegistry = new AgentRegistry({
     permissionTimeoutMs: Number(process.env.NEUROWEB_PERMISSION_TIMEOUT_MS) || 120_000
   });
@@ -111,7 +121,7 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
     broadcast,
     broadcastSystemStatus,
     agentRegistry,
-    hasViewers: () => clients.size > 0,
+    hasViewers,
     focusAgentWindow
   };
 
@@ -148,6 +158,27 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
 
   wss.on('connection', async (ws) => {
     clients.add(ws);
+    viewerState.set(ws, { alive: true, visible: true });
+    // Se registra antes de cualquier await: si el socket se cae mientras se arma el
+    // estado inicial, el 'close' no se pierde y el cliente no queda zombi en `clients`
+    ws.on('close', () => {
+      clients.delete(ws);
+      releaseIfUnwatched();
+    });
+    ws.on('pong', () => {
+      viewerState.get(ws).alive = true;
+    });
+    ws.on('message', (raw) => {
+      try {
+        const msg = JSON.parse(raw);
+        if (msg.type === 'visibility') {
+          viewerState.get(ws).visible = Boolean(msg.visible);
+          releaseIfUnwatched();
+        }
+      } catch {
+        // Ignora tramas malformadas
+      }
+    });
     // Envía estado inicial apenas se conecta un dispositivo
     ws.send(JSON.stringify({ type: 'state-updated', payload: configStore.getState() }));
     ws.send(JSON.stringify({ type: 'agents', payload: agentRegistry.list() }));
@@ -160,9 +191,6 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
       // Si algún subsistema falla en el arranque, el polling posterior reintentará
     }
 
-    ws.on('close', () => {
-      clients.delete(ws);
-    });
   });
 
   // Sincronización periódica ligera solo mientras haya clientes conectados
@@ -191,7 +219,24 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
   console.log(`   Local: http://localhost:${port}`);
   console.log(`   Red Wi-Fi (LAN): http://${lanIp}:${port}\n`);
 
-  server.on('close', () => clearInterval(agentPruneTimer));
+  // Latido: descarta sockets que no responden (Wi-Fi caído, iPad dormido sin FIN)
+  const heartbeatTimer = setInterval(() => {
+    for (const ws of clients) {
+      const state = viewerState.get(ws);
+      if (!state.alive) {
+        ws.terminate();
+        continue;
+      }
+      state.alive = false;
+      ws.ping();
+    }
+  }, Number(process.env.NEUROWEB_WS_HEARTBEAT_MS) || 15_000);
+  heartbeatTimer.unref();
+
+  server.on('close', () => {
+    clearInterval(agentPruneTimer);
+    clearInterval(heartbeatTimer);
+  });
 
   return { server, wss, pollTimer, configStore, agentRegistry };
 }

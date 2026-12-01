@@ -12,6 +12,7 @@ export class PermissionSheet {
     this.store = store;
     this.toast = toast;
     this.agentId = null;
+    this.requestId = null;
     this.busy = false;
   }
 
@@ -27,18 +28,23 @@ export class PermissionSheet {
     );
     this.dialog.addEventListener('close', () => {
       this.agentId = null;
+      this.requestId = null;
     });
 
     this.store.addEventListener('agents-change', () => {
       if (!this.dialog.open || !this.agentId || this.busy) return;
       const agent = this.store.agents.find((a) => a.id === this.agentId);
-      if (agent?.pending?.kind !== 'permission') this.dialog.close();
+      const pending = agent?.pending;
+      if (pending?.kind !== 'permission') this.dialog.close();
+      // Llegó otro pedido de la misma sesión: mostrar el nuevo, nunca aprobarlo a ciegas
+      else if (pending.requestId !== this.requestId) this.show(agent);
     });
     return this;
   }
 
   show(agent) {
     this.agentId = agent.id;
+    this.requestId = agent.pending?.requestId ?? null;
     this.projectEl.textContent = agent.project;
     this.toolEl.textContent = agent.pending?.tool || 'Herramienta';
     const detail = describeToolInput(agent.pending?.tool, agent.pending?.input);
@@ -51,7 +57,7 @@ export class PermissionSheet {
     if (!this.agentId || this.busy) return;
     this.busy = true;
     try {
-      await this.api.decideAgent(this.agentId, behavior);
+      await this.api.decideAgent(this.agentId, behavior, this.requestId);
       this.toast?.show(behavior === 'allow' ? 'Permitido' : 'Denegado');
     } catch {
       this.toast?.show('Ya se respondió');
