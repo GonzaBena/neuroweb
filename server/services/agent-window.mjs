@@ -24,15 +24,35 @@ export function findWindowAddress(pid, clients, getParent = readParentPid) {
   return null;
 }
 
-/** Enfoca la terminal del agente. true si encontró y enfocó la ventana. */
-export async function focusAgentWindow(pid) {
+/** Ejecuta hyprctl sin lanzar excepciones: { ok, stdout }. */
+async function runHyprctl(args) {
   try {
-    const { stdout } = await execFileAsync('hyprctl', ['clients', '-j'], { timeout: 2000 });
-    const address = findWindowAddress(pid, JSON.parse(stdout));
-    if (!address) return false;
-    await execFileAsync('hyprctl', ['dispatch', 'focuswindow', `address:${address}`], { timeout: 2000 });
-    return true;
+    const { stdout } = await execFileAsync('hyprctl', args, { timeout: 2000 });
+    return { ok: true, stdout: stdout.trim() };
+  } catch (error) {
+    return { ok: false, stdout: (error.stdout || '').trim() };
+  }
+}
+
+const dispatchWorked = (res) => res.ok && !/^error/i.test(res.stdout);
+
+/**
+ * Enfoca la terminal del agente. true si encontró y enfocó la ventana.
+ * Hyprland ≥ 0.55 usa dispatch en Lua y rechaza `focuswindow`; los viejos al revés,
+ * así que se prueba la forma nueva y se cae a la clásica (como system-control.mjs).
+ */
+export async function focusAgentWindow(pid, { run = runHyprctl, getParent = readParentPid } = {}) {
+  const list = await run(['clients', '-j']);
+  if (!list.ok) return false;
+  let clients;
+  try {
+    clients = JSON.parse(list.stdout);
   } catch {
     return false;
   }
+  const address = findWindowAddress(pid, clients, getParent);
+  if (!address) return false;
+
+  if (dispatchWorked(await run(['dispatch', `hl.dsp.focus({ window = "address:${address}" })`]))) return true;
+  return dispatchWorked(await run(['dispatch', 'focuswindow', `address:${address}`]));
 }
