@@ -6,6 +6,7 @@
 import { sendJson } from './http-helpers.mjs';
 import { handleButtonsRoutes } from './buttons-routes.mjs';
 import { handleSystemRoutes } from './system-routes.mjs';
+import { handleAgentsRoutes } from './agents-routes.mjs';
 
 /**
  * Despacha cualquier petición `/api/*` al submódulo correspondiente.
@@ -16,6 +17,7 @@ export async function routeApiRequest(req, res, url, context) {
   try {
     if (await handleButtonsRoutes(req, res, pathname, context)) return true;
     if (await handleSystemRoutes(req, res, pathname, context)) return true;
+    if (await handleAgentsRoutes(req, res, pathname, context)) return true;
 
     sendJson(res, 404, { error: 'Endpoint no encontrado.' });
     return true;

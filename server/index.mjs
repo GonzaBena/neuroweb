@@ -21,6 +21,7 @@ import { ConfigStore } from './services/config-store.mjs';
 import { SystemControlService } from './services/system-control.mjs';
 import { AppDiscoveryService } from './services/app-discovery.mjs';
 import { ActionRunner } from './services/action-runner.mjs';
+import { AgentRegistry } from './services/agent-registry.mjs';
 import { routeApiRequest } from './routes/api-router.mjs';
 
 const MIME_TYPES = {
@@ -80,6 +81,9 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
   const actionRunner = new ActionRunner(systemControl, appDiscovery);
 
   const clients = new Set();
+  const agentRegistry = new AgentRegistry({
+    permissionTimeoutMs: Number(process.env.NEUROWEB_PERMISSION_TIMEOUT_MS) || 120_000
+  });
 
   /** Envía un mensaje JSON a todos los clientes WebSocket conectados */
   function broadcast(message) {
@@ -104,8 +108,17 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
     appDiscovery,
     actionRunner,
     broadcast,
-    broadcastSystemStatus
+    broadcastSystemStatus,
+    agentRegistry,
+    hasViewers: () => clients.size > 0
   };
+
+  // Panel de Agentes: cada cambio de sesión se difunde a todos los dispositivos
+  agentRegistry.addEventListener('change', () => {
+    broadcast({ type: 'agents', payload: agentRegistry.list() });
+  });
+  const agentPruneTimer = setInterval(() => agentRegistry.prune(), 30_000);
+  agentPruneTimer.unref();
 
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -135,6 +148,7 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
     clients.add(ws);
     // Envía estado inicial apenas se conecta un dispositivo
     ws.send(JSON.stringify({ type: 'state-updated', payload: configStore.getState() }));
+    ws.send(JSON.stringify({ type: 'agents', payload: agentRegistry.list() }));
     try {
       const status = await systemControl.getStatus();
       if (ws.readyState === 1) {
@@ -175,7 +189,9 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
   console.log(`   Local: http://localhost:${port}`);
   console.log(`   Red Wi-Fi (LAN): http://${lanIp}:${port}\n`);
 
-  return { server, wss, pollTimer, configStore };
+  server.on('close', () => clearInterval(agentPruneTimer));
+
+  return { server, wss, pollTimer, configStore, agentRegistry };
 }
 
 // Solo arranca automáticamente si se ejecuta directamente con `node server/index.mjs`
