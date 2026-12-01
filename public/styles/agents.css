@@ -264,3 +264,34 @@
   flex: 1;
   min-block-size: 52px;
 }
+
+/* ==================== AVISO SUAVE: UN AGENTE TE NECESITA ==================== */
+/* Sin toast ni sonido: el botón por el que se sale de cada pantalla respira en lima.
+   Hero → "Agentes" (borde izquierdo) · Botonera → ▼ · Centro de Control → ‹ */
+
+body[data-agents-attention] :is(#open-agents-btn, #close-deck-btn, #cc-close-btn) {
+  color: var(--accent-lime);
+  border-color: var(--border-lime);
+  box-shadow: 0 0 18px 2px var(--accent-lime-glow);
+}
+
+body[data-agents-attention] #open-agents-btn {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body[data-agents-attention]:not([data-motion-paused]) :is(#open-agents-btn, #close-deck-btn, #cc-close-btn) {
+    animation: agents-breathe 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes agents-breathe {
+  0%, 100% {
+    box-shadow: 0 0 0 0 transparent;
+    border-color: var(--border-subtle);
+  }
+  50% {
+    box-shadow: 0 0 18px 2px var(--accent-lime-glow);
+    border-color: var(--border-lime);
+  }
+}

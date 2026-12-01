@@ -47,6 +47,9 @@ export class AgentsPanel {
     this.summaryEl.textContent = total ? `${active} trabajando · ${total} en total` : '';
     this.empty.hidden = total > 0;
 
+    // Aviso suave fuera del panel: los botones de salida respiran en lima (agents.css)
+    document.body.toggleAttribute('data-agents-attention', agents.some((a) => a.status === 'needs'));
+
     const seen = new Set();
     for (const agent of agents) {
       seen.add(agent.id);
