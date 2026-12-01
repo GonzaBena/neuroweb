@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { formatAgo, projectHue, statusLabel, summarize } from '../../public/js/core/agent-format.js';
+import { describeToolInput, formatAgo, projectHue, statusLabel, summarize } from '../../public/js/core/agent-format.js';
 
 test('formatAgo', () => {
   assert.equal(formatAgo(5_000), 'ahora');
@@ -33,4 +33,13 @@ test('statusLabel', () => {
   assert.equal(statusLabel('working'), 'trabajando');
   assert.equal(statusLabel('needs'), 'te necesita');
   assert.equal(statusLabel('done'), 'listo');
+});
+
+test('describeToolInput', () => {
+  assert.equal(describeToolInput('Bash', { command: 'npm test' }), 'npm test');
+  assert.equal(describeToolInput('Edit', { file_path: '/a/b.js', old_string: 'x' }), '/a/b.js');
+  assert.equal(describeToolInput('WebFetch', { url: 'https://x.dev' }), 'https://x.dev');
+  assert.equal(describeToolInput('Foo', { a: 1 }), '{"a":1}');
+  assert.equal(describeToolInput('Bash', { command: 'x'.repeat(500) }).length, 401);
+  assert.equal(describeToolInput('Bash', null), '');
 });

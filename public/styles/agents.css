@@ -222,3 +222,45 @@
     box-shadow: 0 0 24px color-mix(in srgb, var(--accent-red) 35%, transparent);
   }
 }
+
+/* ==================== HOJA DE PERMISO ==================== */
+
+.permission-body {
+  display: grid;
+  gap: 10px;
+  padding: 4px 22px 18px;
+}
+
+.permission-tool {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent-red);
+}
+
+.permission-detail {
+  margin: 0;
+  max-block-size: 40svh;
+  overflow: auto;
+  padding: 14px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-oled);
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-mono);
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+}
+
+.permission-actions {
+  inline-size: 100%;
+}
+
+.permission-actions > button {
+  flex: 1;
+  min-block-size: 52px;
+}

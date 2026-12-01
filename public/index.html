@@ -197,6 +197,26 @@
     </form>
   </dialog>
 
+  <!-- ==================== HOJA DE PERMISO DE UN AGENTE ==================== -->
+  <dialog class="app-dialog" id="permission-dialog" aria-labelledby="permission-dialog-title">
+    <div class="dialog-card dialog-card--compact">
+      <header class="dialog-header">
+        <h2 id="permission-dialog-title"><span data-permission-project></span> pide permiso</h2>
+        <button type="button" class="icon icon-close-btn" data-permission-close aria-label="Cerrar sin responder"></button>
+      </header>
+      <div class="permission-body">
+        <p class="permission-tool" data-permission-tool></p>
+        <pre class="permission-detail" data-permission-detail></pre>
+      </div>
+      <footer class="dialog-footer">
+        <div class="dialog-footer-right permission-actions">
+          <button type="button" class="btn-secondary" data-permission-deny>Denegar</button>
+          <button type="button" class="btn-primary" data-permission-allow>Permitir</button>
+        </div>
+      </footer>
+    </div>
+  </dialog>
+
   <!-- ==================== MODAL CÓDIGO QR DE CONEXIÓN LAN ==================== -->
   <dialog class="app-dialog" id="qr-dialog" aria-labelledby="qr-dialog-title">
     <div class="dialog-card dialog-card--compact">

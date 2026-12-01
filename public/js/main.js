@@ -17,6 +17,7 @@ import { ActionEditorDialog } from './components/action-editor.js';
 import { ControlCenter } from './components/control-center.js';
 import { ToastManager } from './components/toast.js';
 import { AgentsPanel } from './components/agents-panel.js';
+import { PermissionSheet } from './components/permission-sheet.js';
 
 async function bootstrap() {
   const store = new AppStore();
@@ -126,13 +127,20 @@ async function bootstrap() {
   });
   controlCenter.init();
 
-  // Panel de Agentes de Claude Code (drawer izquierdo)
+  // Panel de Agentes de Claude Code (drawer izquierdo) y su hoja de permisos
+  const permissionSheet = new PermissionSheet({
+    dialog: document.getElementById('permission-dialog'),
+    api,
+    store,
+    toast
+  }).init();
   const agentsPanel = new AgentsPanel({
     store,
     api,
     container: document.getElementById('agents-content'),
     summaryEl: document.getElementById('agents-summary'),
     drawerEl: document.getElementById('agents-drawer'),
+    onPermission: (agent) => permissionSheet.show(agent),
     toast
   });
   agentsPanel.init();

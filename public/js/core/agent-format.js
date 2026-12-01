@@ -42,3 +42,17 @@ export function summarize(agents) {
     total: agents.length
   };
 }
+
+const MAX_TOOL_TEXT = 400;
+const PATH_TOOLS = new Set(['Edit', 'Write', 'Read', 'MultiEdit', 'NotebookEdit']);
+
+/** Resumen legible de lo que un agente quiere hacer con una herramienta. */
+export function describeToolInput(tool, input) {
+  if (!input) return '';
+  let text;
+  if (tool === 'Bash' && input.command) text = input.command;
+  else if (PATH_TOOLS.has(tool) && (input.file_path || input.notebook_path)) text = input.file_path || input.notebook_path;
+  else if (tool === 'WebFetch' && input.url) text = input.url;
+  else text = JSON.stringify(input);
+  return text.length > MAX_TOOL_TEXT ? `${text.slice(0, MAX_TOOL_TEXT)}…` : text;
+}
