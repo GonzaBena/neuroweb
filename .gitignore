@@ -9,3 +9,6 @@ data/
 *.swp
 .vscode/
 .idea/
+
+# Backup local de ~/.claude/settings.json (no versionar: contiene configuración personal)
+/settings.json
