@@ -43,6 +43,56 @@ export function parseWpctlVolume(output) {
   return { volume, muted };
 }
 
+/** Promedia los canales de un volumen de `pactl -f json` (p. ej. { 'front-left': { value_percent: '80%' } }) */
+function averageChannelPercent(volume) {
+  const values = Object.values(volume || {})
+    .map((ch) => Number.parseInt(String(ch?.value_percent ?? ''), 10))
+    .filter((n) => Number.isFinite(n));
+  if (values.length === 0) return 0;
+  return Math.round(values.reduce((a, b) => a + b, 0) / values.length);
+}
+
+/**
+ * Parsea `pactl -f json list sink-inputs` y agrupa los flujos por aplicación
+ * (un navegador abre varios flujos a la vez). Cada fuente lleva los índices de
+ * sus flujos para poder ajustar volumen y silencio de todos juntos.
+ */
+export function parsePactlSinkInputs(jsonText) {
+  let parsed;
+  try {
+    parsed = JSON.parse(jsonText);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(parsed)) return [];
+
+  const groups = new Map();
+  for (const input of parsed) {
+    const props = input?.properties || {};
+    if (!Number.isInteger(input?.index)) continue;
+    if (props['media.class'] && props['media.class'] !== 'Stream/Output/Audio') continue;
+    // Monitores de pico (pavucontrol, visualizadores) no son fuentes reales
+    if (props['stream.monitor'] === 'true' || props['application.id'] === 'org.PulseAudio.pavucontrol') continue;
+
+    const name = props['application.name'] || props['node.name'] || props['media.name'] || 'Aplicación';
+    const key = name.toLowerCase();
+    const volume = Math.max(0, Math.min(150, averageChannelPercent(input.volume)));
+    const group = groups.get(key) || { key, name, ids: [], volume: 0, muted: true, playing: false };
+    group.ids.push(input.index);
+    group.volume = Math.max(group.volume, volume);
+    group.muted = group.muted && Boolean(input.mute);
+    group.playing = group.playing || !input.corked;
+    groups.set(key, group);
+  }
+  return [...groups.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Valida los índices de flujo que llegan del cliente */
+function sanitizeStreamIds(ids) {
+  if (!Array.isArray(ids)) return [];
+  return ids.filter((id) => Number.isInteger(id) && id >= 0).slice(0, 32);
+}
+
 /**
  * Parsea la salida JSON de `pactl -f json list sinks` para listar salidas reales.
  */
@@ -283,6 +333,7 @@ export class SystemControlService {
       sourceRes,
       defaultSinkRes,
       sinksListRes,
+      sinkInputsRes,
       brightRes,
       wifiRadioRes,
       wifiActiveRes,
@@ -301,6 +352,7 @@ export class SystemControlService {
       runSafe('wpctl', ['get-volume', '@DEFAULT_AUDIO_SOURCE@']),
       runSafe('pactl', ['get-default-sink']),
       runSafe('pactl', ['-f', 'json', 'list', 'sinks']),
+      runSafe('pactl', ['-f', 'json', 'list', 'sink-inputs']),
       runSafe('brightnessctl', ['-l', '-c', 'backlight', '-m']),
       runSafe('nmcli', ['radio', 'wifi']),
       runSafe('nmcli', ['-t', '-f', 'ACTIVE,SSID', 'dev', 'wifi']),
@@ -342,7 +394,8 @@ export class SystemControlService {
         muted: audioOut.muted,
         sinkName: activeSink?.name || '',
         sinkLabel: activeSink?.description || 'Salida predeterminada',
-        sinks
+        sinks,
+        streams: parsePactlSinkInputs(sinkInputsRes.stdout)
       },
       mic: {
         available: Boolean(micParsed),
@@ -473,6 +526,22 @@ export class SystemControlService {
         if (!sinkName) throw new Error('Dispositivo de audio inválido.');
         await runSafe('pactl', ['set-default-sink', sinkName]);
         return { message: 'Salida de audio seleccionada' };
+      }
+
+      case 'audio-stream-volume': {
+        const ids = sanitizeStreamIds(value?.ids);
+        if (ids.length === 0) throw new Error('Fuente de audio inválida.');
+        const clamped = Math.max(0, Math.min(100, Math.round(Number(value?.volume) || 0)));
+        await Promise.all(ids.map((id) => runSafe('pactl', ['set-sink-input-volume', String(id), `${clamped}%`])));
+        return { message: `Fuente ${clamped}%` };
+      }
+
+      case 'audio-stream-mute': {
+        const ids = sanitizeStreamIds(value?.ids);
+        if (ids.length === 0) throw new Error('Fuente de audio inválida.');
+        const mute = value?.mute ? '1' : '0';
+        await Promise.all(ids.map((id) => runSafe('pactl', ['set-sink-input-mute', String(id), mute])));
+        return { message: value?.mute ? 'Fuente silenciada' : 'Fuente activada' };
       }
 
       case 'audio-sink-next': {

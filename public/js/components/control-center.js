@@ -1,7 +1,7 @@
 /**
  * Centro de Control a pantalla completa (OLED + lima).
  * Workspaces de Hyprland + ventana activa, conectividad, reproductor MPRIS,
- * sonido (volumen y salidas) y ajustes rápidos (brillo, micrófono, captura,
+ * sonido (volumen, fuentes por aplicación y salida) y ajustes rápidos (brillo, micrófono, captura,
  * no molestar, pantalla completa). Los sliders son `<input type="range">` nativos.
  */
 
@@ -55,6 +55,8 @@ export class ControlCenter {
     this.refs = null;
     this.dragging = { volume: false, brightness: false, mic: false };
     this.lastSentAt = { volume: 0, brightness: 0, mic: 0 };
+    /** Filas de fuentes por aplicación, indexadas por clave de app */
+    this.streamRows = new Map();
   }
 
   init() {
@@ -121,10 +123,14 @@ export class ControlCenter {
         <section class="cc-panel cc-audio-panel" aria-labelledby="cc-audio-title">
           <div class="cc-panel-head">
             <h2 class="cc-panel-title" id="cc-audio-title">${getPadIconSvg('wave')} Sonido</h2>
+            <button type="button" class="cc-sink-switch" data-ref="sink-switch" title="Cambiar salida de audio">
+              <span class="cc-sink-switch-name" data-ref="sink-switch-name">Salida</span>
+              ${getPadIconSvg('chevron-right')}
+            </button>
           </div>
           ${rangeControl({ key: 'volume', icon: 'volume', label: 'Volumen', min: 0, muteAction: 'volume-mute', muteTitle: 'Silenciar o activar el sonido' })}
-          <h3 class="cc-subhead">Salida</h3>
-          <div class="cc-sinks-list" data-ref="sinks-list"></div>
+          <h3 class="cc-subhead">Fuentes</h3>
+          <div class="cc-streams-list" data-ref="streams-list"></div>
         </section>
       </div>
 
@@ -178,7 +184,9 @@ export class ControlCenter {
       mediaPos: ref('media-pos'),
       mediaLen: ref('media-len'),
       mediaPlayBtn: ref('media-play-btn'),
-      sinksList: ref('sinks-list'),
+      sinkSwitch: ref('sink-switch'),
+      sinkSwitchName: ref('sink-switch-name'),
+      streamsList: ref('streams-list'),
       dndBtn: ref('dnd-btn'),
       ranges: {
         volume: { input: $('[data-range="volume"]'), val: ref('volume-val') },
@@ -201,6 +209,16 @@ export class ControlCenter {
     }
 
     this.#bindMediaSeek();
+
+    // Salida: un solo botón que rota entre los dispositivos disponibles
+    this.refs.sinkSwitch.addEventListener('click', async () => {
+      try {
+        const res = await this.api.sendSystemAction('audio-sink-next');
+        this.toast.show(res.status?.audio?.sinkLabel || res.message, 1500);
+      } catch (error) {
+        this.toast.show(error.message);
+      }
+    });
 
     // Portada: enfoca la ventana del reproductor (cambia a su escritorio)
     this.refs.mediaArt.addEventListener('click', async () => {
@@ -405,47 +423,14 @@ export class ControlCenter {
       }
     }
 
-    // 4. Salidas de audio
+    // 4. Salida (botón único) y fuentes por aplicación
     const sinks = status.audio?.sinks || [];
-    const sinksKey = JSON.stringify(sinks.map((s) => `${s.name}:${s.active}`));
-    if (this.refs.sinksList.dataset.key !== sinksKey) {
-      this.refs.sinksList.dataset.key = sinksKey;
-      this.refs.sinksList.replaceChildren();
-      if (sinks.length === 0) {
-        const empty = document.createElement('p');
-        empty.className = 'cc-sink-empty';
-        empty.textContent = 'Sin dispositivos de salida';
-        this.refs.sinksList.append(empty);
-      } else {
-        for (const sink of sinks) {
-          const item = document.createElement('button');
-          item.type = 'button';
-          item.className = 'cc-sink-item';
-          item.classList.toggle('is-active', Boolean(sink.active));
-          item.setAttribute('aria-pressed', String(Boolean(sink.active)));
-
-          const nameEl = document.createElement('span');
-          nameEl.className = 'cc-sink-name';
-          nameEl.textContent = sink.description;
-          item.title = sink.description;
-
-          const markEl = document.createElement('span');
-          markEl.className = 'icon cc-sink-mark';
-          markEl.setAttribute('aria-hidden', 'true');
-
-          item.append(nameEl, markEl);
-          item.addEventListener('click', async () => {
-            try {
-              await this.api.sendSystemAction('audio-sink-set', sink.name);
-              this.toast.show(sink.description, 1500);
-            } catch (error) {
-              this.toast.show(error.message);
-            }
-          });
-          this.refs.sinksList.appendChild(item);
-        }
-      }
-    }
+    this.refs.sinkSwitchName.textContent = sinks.length ? (status.audio?.sinkLabel || 'Salida') : 'Sin salida';
+    this.refs.sinkSwitch.title = sinks.length > 1
+      ? `Salida: ${status.audio?.sinkLabel} · tocar para cambiar`
+      : `Salida: ${status.audio?.sinkLabel || 'ninguna'}`;
+    this.refs.sinkSwitch.disabled = sinks.length < 2;
+    this.#renderStreams(status.audio?.streams || []);
 
     const dndOn = Boolean(status.dnd?.enabled);
     this.refs.dndBtn.classList.toggle('is-active', dndOn);
@@ -472,5 +457,97 @@ export class ControlCenter {
       const mv = micAvail ? (status.mic.volume ?? 0) : 0;
       this.#setRange('mic', mv, !micAvail ? 'No disponible' : status.mic.muted ? `Silenciado · ${mv}%` : `${mv}%`);
     }
+  }
+
+  /** Sincroniza las filas de fuentes (una por aplicación que reproduce audio) */
+  #renderStreams(streams) {
+    const list = this.refs.streamsList;
+    const seen = new Set();
+
+    for (const stream of streams) {
+      seen.add(stream.key);
+      let row = this.streamRows.get(stream.key);
+      if (!row) {
+        row = this.#createStreamRow(stream);
+        this.streamRows.set(stream.key, row);
+      }
+      row.stream = stream;
+      row.title.setAttribute('aria-pressed', String(stream.muted));
+      row.el.classList.toggle('is-idle', !stream.playing);
+      row.input.classList.toggle('is-muted', stream.muted);
+      if (!row.dragging) this.#setStreamValue(row, stream.volume);
+    }
+
+    for (const [key, row] of this.streamRows) {
+      if (!seen.has(key)) {
+        row.el.remove();
+        this.streamRows.delete(key);
+      }
+    }
+
+    // Respeta el orden alfabético del servidor
+    const ordered = streams.map((s) => this.streamRows.get(s.key).el);
+    if (ordered.some((el, i) => list.children[i] !== el)) list.replaceChildren(...ordered);
+
+    if (streams.length === 0) {
+      const empty = document.createElement('p');
+      empty.className = 'cc-stream-empty';
+      empty.textContent = 'Ninguna aplicación está reproduciendo sonido';
+      list.replaceChildren(empty);
+    }
+  }
+
+  #setStreamValue(row, value) {
+    row.input.value = String(value);
+    row.input.style.setProperty('--p', String(Number(row.input.value) / 100));
+    row.val.textContent = row.stream?.muted ? `Silenciado · ${value}%` : `${value}%`;
+  }
+
+  #createStreamRow(stream) {
+    const el = document.createElement('div');
+    el.className = 'cc-range cc-stream';
+    el.innerHTML = `
+      <div class="cc-range-head">
+        <button type="button" class="cc-range-title" title="Silenciar o activar esta fuente">${getPadIconSvg('volume')}<span></span></button>
+        <output class="cc-range-val">--</output>
+      </div>
+      <input type="range" class="cc-range-input" min="0" max="100" step="1" value="0">`;
+    const row = {
+      el,
+      stream,
+      dragging: false,
+      lastSentAt: 0,
+      title: el.querySelector('.cc-range-title'),
+      val: el.querySelector('.cc-range-val'),
+      input: el.querySelector('.cc-range-input')
+    };
+    row.title.querySelector('span').textContent = stream.name;
+    row.input.setAttribute('aria-label', `Volumen de ${stream.name}`);
+
+    row.title.addEventListener('click', async () => {
+      try {
+        await this.api.sendSystemAction('audio-stream-mute', { ids: row.stream.ids, mute: !row.stream.muted });
+      } catch (error) {
+        this.toast.show(error.message);
+      }
+    });
+
+    const send = (force) => {
+      const now = performance.now();
+      if (!force && now - row.lastSentAt < SEND_INTERVAL_MS) return;
+      row.lastSentAt = now;
+      this.api.sendSystemAction('audio-stream-volume', { ids: row.stream.ids, volume: Number(row.input.value) }).catch(() => {});
+    };
+    row.input.addEventListener('pointerdown', () => { row.dragging = true; });
+    row.input.addEventListener('input', () => {
+      this.#setStreamValue(row, Number(row.input.value));
+      send(false);
+    });
+    row.input.addEventListener('change', () => {
+      row.dragging = false;
+      send(true);
+    });
+    row.input.addEventListener('pointercancel', () => { row.dragging = false; });
+    return row;
   }
 }

@@ -17,6 +17,7 @@ import {
   parseMemInfo,
   parseMprisProperties,
   parseNightlightStatus,
+  parsePactlSinkInputs,
   parsePactlSinks,
   parseVpnStatus,
   parseWifiStatus,
@@ -303,4 +304,18 @@ test('ConfigStore restaura botones borrados (deshacer) sin pisar huecos ocupados
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
+});
+
+test('parsePactlSinkInputs agrupa flujos por aplicación y descarta monitores', () => {
+  const pct = (p) => ({ 'front-left': { value_percent: `${p}%` }, 'front-right': { value_percent: `${p}%` } });
+  const streams = parsePactlSinkInputs(JSON.stringify([
+    { index: 10, mute: false, corked: false, volume: pct(80), properties: { 'application.name': 'Chromium', 'media.class': 'Stream/Output/Audio' } },
+    { index: 11, mute: false, corked: true, volume: { mono: { value_percent: '40%' } }, properties: { 'application.name': 'Chromium', 'media.class': 'Stream/Output/Audio' } },
+    { index: 12, mute: true, corked: false, volume: pct(30), properties: { 'application.name': 'Spotify' } },
+    { index: 13, mute: false, corked: false, volume: pct(100), properties: { 'application.name': 'Monitor', 'stream.monitor': 'true' } }
+  ]));
+  assert.equal(streams.length, 2);
+  assert.deepEqual(streams[0], { key: 'chromium', name: 'Chromium', ids: [10, 11], volume: 80, muted: false, playing: true });
+  assert.equal(streams[1].muted, true);
+  assert.deepEqual(parsePactlSinkInputs('no json'), []);
 });
