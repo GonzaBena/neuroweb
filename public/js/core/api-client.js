@@ -13,6 +13,9 @@ export class ApiClient {
   /** Inicia la carga inicial y abre el canal WebSocket */
   async connect() {
     this.openWebSocket();
+    this.request('/api/agents')
+      .then((res) => this.store.setAgents(res.agents))
+      .catch(() => { /* el WS también manda la lista al conectarse */ });
     try {
       const [deckState, sysStatus] = await Promise.all([
         this.request('/api/state'),
@@ -45,6 +48,8 @@ export class ApiClient {
           this.store.setDeckState(msg.payload);
         } else if (msg.type === 'system-status') {
           this.store.setSystemStatus(msg.payload);
+        } else if (msg.type === 'agents') {
+          this.store.setAgents(msg.payload);
         }
       } catch {
         // Ignora tramas malformadas
@@ -165,5 +170,18 @@ export class ApiClient {
       }
       return res;
     });
+  }
+
+  /** Responde un permiso pendiente de un agente ('allow' | 'deny') */
+  decideAgent(id, behavior) {
+    return this.request(`/api/agents/${encodeURIComponent(id)}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ behavior })
+    });
+  }
+
+  /** Pone al frente en la PC la terminal del agente */
+  focusAgent(id) {
+    return this.request(`/api/agents/${encodeURIComponent(id)}/focus`, { method: 'POST' });
   }
 }

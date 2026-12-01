@@ -26,6 +26,8 @@ export class AppStore extends EventTarget {
       hyprland: { available: false, activeId: 1, workspaces: [1, 2, 3, 4, 5, 6, 7, 8, 9], occupied: [], activeWindow: null }
     };
     this.connection = 'connecting';
+    /** Sesiones de Claude Code reportadas por los hooks (panel de Agentes) */
+    this.agents = [];
   }
 
   setDeckState(nextState) {
@@ -38,6 +40,12 @@ export class AppStore extends EventTarget {
     if (!nextStatus) return;
     this.systemStatus = nextStatus;
     this.dispatchEvent(new CustomEvent('system-change', { detail: this.systemStatus }));
+  }
+
+  setAgents(list) {
+    if (!Array.isArray(list)) return;
+    this.agents = list;
+    this.dispatchEvent(new CustomEvent('agents-change', { detail: this.agents }));
   }
 
   setConnection(status) {

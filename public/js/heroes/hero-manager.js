@@ -83,6 +83,8 @@ export class HeroManager {
 
   setPaused(paused) {
     this.paused = paused;
+    // La pausa global también congela los sprites del panel de Agentes
+    document.body.toggleAttribute('data-motion-paused', paused);
     this.hero3d.setPaused(paused);
     this.heroMascot.setPaused(paused);
     this.#syncPauseButton();

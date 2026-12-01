@@ -16,6 +16,7 @@ import { ButtonGrid } from './components/button-grid.js';
 import { ActionEditorDialog } from './components/action-editor.js';
 import { ControlCenter } from './components/control-center.js';
 import { ToastManager } from './components/toast.js';
+import { AgentsPanel } from './components/agents-panel.js';
 
 async function bootstrap() {
   const store = new AppStore();
@@ -124,6 +125,17 @@ async function bootstrap() {
     toast
   });
   controlCenter.init();
+
+  // Panel de Agentes de Claude Code (drawer izquierdo)
+  const agentsPanel = new AgentsPanel({
+    store,
+    api,
+    container: document.getElementById('agents-content'),
+    summaryEl: document.getElementById('agents-summary'),
+    drawerEl: document.getElementById('agents-drawer'),
+    toast
+  });
+  agentsPanel.init();
 
   // Modal de código QR para abrir desde el celular en la misma red Wi-Fi
   setupQrDialog(api);

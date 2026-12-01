@@ -1,0 +1,224 @@
+/**
+ * Panel de Agentes: grilla de tarjetas pixel-art sobre negro OLED.
+ * El estado de cada tarjeta vive en `data-status` (idle | thinking | working | needs | done).
+ */
+
+/* ==================== CABECERA Y CONTENEDOR ==================== */
+
+.agents-summary {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.agents-content {
+  width: min(1480px, 100%);
+  margin: 0 auto;
+  padding:
+    clamp(16px, 2.4vh, 28px)
+    max(20px, env(safe-area-inset-right))
+    max(24px, env(safe-area-inset-bottom))
+    max(20px, env(safe-area-inset-left));
+}
+
+.agents-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 14px;
+}
+
+.agents-empty {
+  margin: 18vh auto 0;
+  max-width: 32ch;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+/* ==================== TARJETA ==================== */
+
+.agent-card {
+  --agent-color: hsl(var(--agent-hue) 80% 62%);
+
+  position: relative;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  gap: 6px;
+  aspect-ratio: 1;
+  padding: 18px 12px 14px;
+  border-radius: var(--radius-lg);
+  background: var(--surface-pad);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  text-align: center;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    scale var(--dur-fast) ease;
+}
+
+.agent-card:active {
+  scale: 0.97;
+}
+
+@media (hover: hover) {
+  .agent-card:hover {
+    background: var(--surface-pad-hover);
+    border-color: var(--border-medium);
+  }
+}
+
+.agent-sprite-wrap {
+  display: grid;
+  place-items: center;
+  width: 100%;
+}
+
+.agent-sprite {
+  width: min(64%, 96px);
+  height: auto;
+  overflow: visible;
+}
+
+.agent-sprite [data-part='B'] { fill: var(--agent-color); }
+.agent-sprite [data-part='A'] { fill: hsl(var(--agent-hue) 90% 78%); }
+.agent-sprite [data-part='L'] { fill: hsl(var(--agent-hue) 55% 42%); }
+.agent-sprite [data-part='E'] { fill: var(--bg-oled); }
+
+.agent-sprite-body,
+.agent-sprite-eyes {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+
+.agent-sprite-eyes {
+  transform-origin: 50% 50%;
+}
+
+.agent-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.agent-meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 8px;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.agent-status {
+  color: var(--text-secondary);
+}
+
+.agent-led {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+
+/* ==================== ESTADOS ==================== */
+
+.agent-card:is([data-status='thinking'], [data-status='working']) .agent-led {
+  background: var(--accent-green-dot);
+  box-shadow: 0 0 8px var(--accent-green-dot);
+}
+
+.agent-card[data-status='done'] .agent-status {
+  color: var(--accent-lime);
+}
+
+.agent-card:is([data-status='idle'], [data-status='done']) .agent-sprite {
+  opacity: 0.72;
+}
+
+.agent-card[data-status='needs'] {
+  background: color-mix(in srgb, var(--accent-red) 16%, var(--surface-pad));
+  border-color: color-mix(in srgb, var(--accent-red) 70%, transparent);
+}
+
+.agent-card[data-status='needs'] .agent-status {
+  color: var(--accent-red);
+  font-weight: 700;
+}
+
+.agent-card[data-status='needs'] .agent-led {
+  background: var(--accent-red);
+  box-shadow: 0 0 10px var(--accent-red);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  body:not([data-motion-paused]) .agent-card[data-status='idle'] .agent-sprite-body {
+    animation: agent-breathe 4s ease-in-out infinite;
+  }
+
+  body:not([data-motion-paused]) .agent-card[data-status='thinking'] .agent-sprite-body {
+    animation: agent-bob 1.6s ease-in-out infinite;
+  }
+
+  body:not([data-motion-paused]) .agent-card[data-status='working'] .agent-sprite-body {
+    animation: agent-hop 0.7s steps(2, jump-none) infinite;
+  }
+
+  body:not([data-motion-paused]) .agent-card[data-status='needs'] {
+    animation: agent-alarm 1.4s ease-in-out infinite;
+  }
+
+  body:not([data-motion-paused]) .agent-card[data-status='needs'] .agent-sprite-body {
+    animation: agent-shake 0.5s steps(2, jump-none) infinite;
+  }
+
+  body:not([data-motion-paused]) .agent-card .agent-sprite-eyes {
+    animation: agent-blink 5s infinite;
+  }
+}
+
+@keyframes agent-breathe {
+  50% { scale: 1.04 0.96; }
+}
+
+@keyframes agent-bob {
+  50% { translate: 0 -0.35px; }
+}
+
+@keyframes agent-hop {
+  0% { translate: 0 0; }
+  100% { translate: 0 -0.6px; }
+}
+
+@keyframes agent-shake {
+  0% { translate: -0.3px 0; }
+  100% { translate: 0.3px 0; }
+}
+
+@keyframes agent-blink {
+  0%, 94%, 100% { scale: 1 1; }
+  97% { scale: 1 0.15; }
+}
+
+@keyframes agent-alarm {
+  50% {
+    background: color-mix(in srgb, var(--accent-red) 28%, var(--surface-pad));
+    box-shadow: 0 0 24px color-mix(in srgb, var(--accent-red) 35%, transparent);
+  }
+}
