@@ -12,23 +12,26 @@
   grid-template-columns: minmax(0, 1fr) var(--pager-width, 34px);
   background: var(--bg-oled);
   padding:
-    max(12px, env(safe-area-inset-top))
-    max(8px, env(safe-area-inset-right))
-    max(18px, env(safe-area-inset-bottom))
-    max(18px, env(safe-area-inset-left));
-  row-gap: 12px;
-  column-gap: 10px;
+    max(10px, env(safe-area-inset-top))
+    max(6px, env(safe-area-inset-right))
+    max(10px, env(safe-area-inset-bottom))
+    max(10px, env(safe-area-inset-left));
+  row-gap: 8px;
+  column-gap: 8px;
 }
 
 .deck-topbar {
   grid-column: 1;
+  /* Una sola fila de alto fijo: flecha + migas, así la grilla no cambia de alto al entrar a una carpeta */
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 10px;
+  height: 38px;
+  min-width: 0;
 }
 
 .deck-close-arrow {
+  flex: none;
   width: 38px;
   height: 38px;
   border-radius: 50%;
@@ -52,49 +55,13 @@
   }
 }
 
-.grid-size-bar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 4px;
-  padding: 4px;
-  border-radius: var(--radius-pill);
-  background: var(--surface-panel);
-  border: 1px solid var(--border-subtle);
-}
-
-.size-pill {
-  padding: 5px 11px;
-  border-radius: var(--radius-pill);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: var(--text-secondary);
-  transition:
-    background-color 200ms var(--ease-out-smooth),
-    color 180ms ease,
-    scale var(--dur-fast) ease;
-}
-
-@media (hover: hover) {
-  .size-pill:hover {
-    color: var(--text-primary);
-  }
-}
-
-.size-pill.is-active {
-  background: var(--accent-lime);
-  color: var(--text-on-lime);
-  box-shadow: 0 0 14px rgba(168, 255, 46, 0.25);
-}
-
 /* Chasis oscuro que enmarca la matriz táctil */
 .deck-grid-wrapper {
   min-height: 0;
   height: 100%;
-  width: min(1120px, 100%);
+  width: min(1400px, 100%);
   margin: 0 auto;
-  padding: 12px;
+  padding: 8px;
   border-radius: var(--radius-xl);
   background: #090a09;
   border: 1px solid var(--border-subtle);
@@ -111,7 +78,7 @@
 .deck-grid {
   --grid-cols: 4;
   --grid-rows: 3;
-  --grid-gap: 12px;
+  --grid-gap: 10px;
 
   display: grid;
   grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
@@ -237,8 +204,8 @@
 }
 
 .pad-icon {
-  width: clamp(24px, 24cqmin, 46px);
-  height: clamp(24px, 24cqmin, 46px);
+  width: clamp(24px, 30cqmin, 84px);
+  height: clamp(24px, 30cqmin, 84px);
   color: var(--text-secondary);
   display: grid;
   place-items: center;
@@ -263,7 +230,7 @@
 }
 
 .pad-emoji {
-  font-size: clamp(1.6rem, 22cqmin, 3.2rem);
+  font-size: clamp(1.6rem, 28cqmin, 5rem);
   line-height: 1;
 }
 
@@ -464,11 +431,17 @@
 .deck-breadcrumb {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  justify-content: center;
   gap: 4px;
-  max-width: 100%;
-  padding: 0 16px;
+  min-width: 0;
+  flex: 1 1 auto;
+  /* Rutas largas: se desplazan en horizontal en vez de saltar de línea */
+  overflow-x: auto;
+  scrollbar-width: none;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
+
+.deck-breadcrumb::-webkit-scrollbar {
+  display: none;
 }
 
 .deck-breadcrumb[hidden] {
@@ -476,6 +449,7 @@
 }
 
 .deck-crumb {
+  flex: none;
   min-height: 32px;
   max-width: 14ch;
   padding: 4px 12px;

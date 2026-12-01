@@ -201,6 +201,8 @@ export class ButtonGrid {
       nodes.push(btn);
     });
     this.breadcrumbEl.replaceChildren(...nodes);
+    // La carpeta actual (al final) siempre visible aunque la ruta no entre
+    this.breadcrumbEl.scrollLeft = this.breadcrumbEl.scrollWidth;
   }
 
   /** Traduce un tile o una miga de pan a un descriptor de origen/destino del arrastre */
