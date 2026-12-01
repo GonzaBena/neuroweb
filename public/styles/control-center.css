@@ -414,10 +414,26 @@
   position: relative;
   overflow: hidden;
   isolation: isolate;
+  /* WebKit no recorta con overflow+radius a los hijos con filter (blur) y asoman
+     las esquinas: clip-path sí recorta todo, incluidas capas compuestas */
+  clip-path: inset(0 round var(--radius-xl));
+  /* El borde propio queda debajo de la portada y asoma claro en el antialias de
+     las esquinas: se oculta y se dibuja como anillo por encima (::before) */
+  border-color: transparent;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 14px;
+}
+
+.cc-media-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  border: 1px solid var(--border-subtle);
+  pointer-events: none;
 }
 
 /* La portada de fondo es solo color ambiente: desenfocada para no competir con el texto */
@@ -437,6 +453,7 @@
   position: absolute;
   inset: 0;
   z-index: 1;
+  border-radius: inherit;
   background: linear-gradient(to top, rgba(3, 5, 3, 0.92) 0%, rgba(5, 7, 5, 0.6) 55%, rgba(5, 7, 5, 0.35) 100%);
   pointer-events: none;
 }
