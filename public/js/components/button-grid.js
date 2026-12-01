@@ -11,12 +11,9 @@ import { runScopedTransition } from '../core/transitions.js';
 import { getPadIconSvg } from '../core/icons.js';
 import { DeckDrag } from './deck-drag.js';
 import { DeckPager } from './deck-pager.js';
+import { PAGE_SIZE, pickGridLayout } from '../core/grid-layout.js';
 import { readSwipe, swallowNextClick } from '../core/gestures.js';
 
-/** Cada página de la botonera es una vista fija de 4 × 3 */
-const GRID_COLS = 4;
-const GRID_ROWS = 3;
-const PAGE_SIZE = GRID_COLS * GRID_ROWS;
 
 /** Tiempo que el aviso de borrado ofrece "Deshacer" */
 const UNDO_WINDOW_MS = 6000;
@@ -47,6 +44,8 @@ export class ButtonGrid {
     this.currentFolderId = null;
     this.currentPage = 0;
     this.pageCount = 1;
+    // Forma de cada página de 12: 4×3 en horizontal, 3×4 en vertical, etc.
+    this.layout = { cols: 4, rows: 3 };
   }
 
   init() {
@@ -73,8 +72,45 @@ export class ButtonGrid {
       this.pager.init();
     }
     this.#setupFolderBackSwipe();
+    this.#setupAdaptiveLayout();
 
     this.render();
+  }
+
+  /**
+   * Adapta la forma de la página al espacio del marco (rotar el iPad, redimensionar).
+   * Solo cambian columnas y filas: los pads siguen en el mismo orden y la misma página.
+   */
+  #setupAdaptiveLayout() {
+    const frame = this.scrollEl ?? this.gridEl;
+    const apply = () => {
+      const gap = parseFloat(getComputedStyle(this.gridEl).columnGap) || 12;
+      const next = pickGridLayout(frame.clientWidth - this.#horizontalPadding(frame), frame.clientHeight - this.#verticalPadding(frame), {
+        gap,
+        current: this.layout
+      });
+      if (next.cols === this.layout.cols && next.rows === this.layout.rows) return;
+      this.layout = next;
+      this.#applyLayoutVars();
+    };
+    new ResizeObserver(apply).observe(frame);
+    apply();
+  }
+
+  #horizontalPadding(el) {
+    const cs = getComputedStyle(el);
+    return parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+  }
+
+  #verticalPadding(el) {
+    const cs = getComputedStyle(el);
+    return parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+  }
+
+  #applyLayoutVars() {
+    this.gridEl.style.setProperty('--grid-cols', String(this.layout.cols));
+    this.gridEl.style.setProperty('--grid-rows', String(this.layout.rows));
+    this.gridEl.dataset.shape = `${this.layout.cols}x${this.layout.rows}`;
   }
 
   /** Swipe hacia la derecha dentro de una carpeta: sube un nivel (como "atrás" en iOS) */
@@ -303,8 +339,7 @@ export class ButtonGrid {
 
     const update = () => {
       this.#renderBreadcrumb();
-      this.gridEl.style.setProperty('--grid-cols', String(GRID_COLS));
-      this.gridEl.style.setProperty('--grid-rows', String(GRID_ROWS));
+      this.#applyLayoutVars();
 
       const nextNodes = [];
       const nextCache = new Map();
