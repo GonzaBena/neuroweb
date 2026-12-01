@@ -85,6 +85,10 @@
         <span>Control</span>
       </button>
 
+      <button type="button" class="edge-hint edge-hint--left icon-start" id="open-agents-btn" aria-label="Abrir panel de agentes" aria-expanded="false" aria-controls="agents-drawer">
+        <span>Agentes</span>
+      </button>
+
       <button type="button" class="edge-hint edge-hint--bottom icon-start" id="open-deck-btn" aria-label="Desliza hacia arriba para abrir la botonera">
         <span>Botonera</span>
       </button>
@@ -144,6 +148,29 @@
           <!-- Renderizado modular por control-center.js -->
         </div>
       </div>
+    </div>
+  </dialog>
+
+  <!-- ==================== PANEL DE AGENTES (DRAWER IZQUIERDO) ==================== -->
+  <dialog class="cc-drawer agents-drawer" id="agents-drawer" aria-label="Agentes de Claude Code" tabindex="-1" autofocus>
+    <div class="cc-scroller agents-scroller" id="agents-scroller">
+      <div class="cc-sheet agents-sheet" id="agents-sheet">
+        <header class="cc-header">
+          <button type="button" class="cc-back-btn" id="agents-close-btn" aria-label="Volver a la pantalla principal">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m15 18-6-6 6-6"/>
+            </svg>
+          </button>
+          <span class="cc-header-title">Agentes</span>
+          <span class="agents-summary" id="agents-summary" aria-live="polite"></span>
+        </header>
+
+        <div class="agents-content" id="agents-content">
+          <!-- Renderizado por agents-panel.js -->
+        </div>
+      </div>
+      <!-- Punto de snap "cerrado" a la derecha de la hoja -->
+      <div class="cc-snap-closed" aria-hidden="true"></div>
     </div>
   </dialog>
 

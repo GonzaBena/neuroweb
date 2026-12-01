@@ -1,7 +1,9 @@
 /**
  * Gestor de navegación gestual a pantalla completa:
  * - Swipe arriba / abajo (y flecha ▼): alterna entre Hero y Botonera con scroll-snap.
- * - Swipe izquierda / derecha: abre y cierra el Panel de Control estilo iOS (navigation-drawer).
+ * - Swipe hacia la izquierda en el Hero: abre el Centro de Control (drawer derecho).
+ * - Swipe hacia la derecha en el Hero: abre el panel de Agentes (drawer izquierdo).
+ * La mecánica de cada drawer vive en `slide-drawer.js`.
  */
 
 /** Distancia mínima de un swipe deliberado, o una más corta si es un flick rápido */
@@ -48,10 +50,7 @@ export class GestureNavigator {
     openDeckBtn,
     closeDeckBtn,
     ccDrawer,
-    ccScroller,
-    ccSheet,
-    openCcBtn,
-    closeCcBtn
+    agentsDrawer
   }) {
     this.stage = stageVertical;
     this.heroScreen = heroScreen;
@@ -59,19 +58,18 @@ export class GestureNavigator {
     this.openDeckBtn = openDeckBtn;
     this.closeDeckBtn = closeDeckBtn;
 
-    this.drawer = ccDrawer;
-    this.scroller = ccScroller;
-    this.sheet = ccSheet;
-    this.openCcBtn = openCcBtn;
-    this.closeCcBtn = closeCcBtn;
+    /** @type {import('./slide-drawer.js').SlideDrawer} */
+    this.ccDrawer = ccDrawer;
+    /** @type {import('./slide-drawer.js').SlideDrawer} */
+    this.agentsDrawer = agentsDrawer;
 
-    this.isDrawerOpen = false;
     this.currentView = 'hero';
   }
 
   init() {
+    this.ccDrawer.init();
+    this.agentsDrawer.init();
     this.#setupVerticalNavigation();
-    this.#setupControlCenterDrawer();
     this.#setupHeroGestures();
   }
 
@@ -83,45 +81,6 @@ export class GestureNavigator {
   /** Vuelve suavemente al Hero principal */
   closeDeck() {
     this.stage.scrollTo({ top: 0, behavior: 'auto' });
-  }
-
-  /**
-   * Abre el Panel de Control estilo iOS desde el borde derecho siguiendo el patrón
-   * `navigation-drawer` con fallback para navegadores sin `scroll-initial-target`.
-   */
-  async openControlCenter() {
-    if (this.drawer.open) return;
-
-    this.drawer.showModal();
-    // `autofocus` en el <dialog> deja el foco en el propio panel; si el navegador igual
-    // enfocó el botón "atrás", lo devolvemos al diálogo para que no aparezca el anillo lima
-    if (document.activeElement !== this.drawer) {
-      this.drawer.focus({ preventScroll: true });
-    }
-
-    if (!CSS.supports('scroll-initial-target', 'nearest')) {
-      this.scroller.scrollTo({ left: 0, behavior: 'instant' });
-      // Esperamos dos frames para confirmar el salto inicial antes de deslizar al panel
-      await new Promise((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(resolve))
-      );
-    }
-
-    this.scroller.scrollTo({ left: this.scroller.offsetWidth, behavior: 'auto' });
-  }
-
-  /**
-   * Desliza el Panel de Control hacia la derecha; el IntersectionObserver cerrará
-   * el `<dialog>` solo cuando haya salido por completo de pantalla.
-   */
-  closeControlCenter() {
-    if (!this.drawer.open) return;
-    // Si la hoja nunca llegó a moverse no habrá evento de scroll: cerramos directo
-    if (this.scroller.scrollLeft <= 2) {
-      this.drawer.close();
-      return;
-    }
-    this.scroller.scrollTo({ left: 0, behavior: 'auto' });
   }
 
   #setupVerticalNavigation() {
@@ -144,7 +103,7 @@ export class GestureNavigator {
 
     // Soporte de teclado para abrir/cerrar sin mouse ni pantalla táctil
     document.addEventListener('keydown', (event) => {
-      if (this.drawer.open) return;
+      if (this.ccDrawer.isOpen || this.agentsDrawer.isOpen) return;
       const activeTag = document.activeElement?.tagName;
       if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || document.querySelector('dialog[open]')) {
         return;
@@ -158,127 +117,10 @@ export class GestureNavigator {
         this.closeDeck();
       } else if (event.key === 'ArrowLeft' && this.currentView === 'hero') {
         event.preventDefault();
-        this.openControlCenter();
-      }
-    });
-  }
-
-  #setupControlCenterDrawer() {
-    this.openCcBtn?.addEventListener('click', () => this.openControlCenter());
-    this.closeCcBtn?.addEventListener('click', () => this.closeControlCenter());
-
-    // Fallback de opacidad de backdrop cuando el navegador no soporta scroll-timeline
-    if (!CSS.supports('animation-timeline: scroll()')) {
-      this.scroller.addEventListener('scroll', () => {
-        const width = this.sheet.offsetWidth || window.innerWidth || 1;
-        const ratio = Math.max(0, Math.min(1, this.scroller.scrollLeft / width));
-        this.drawer.style.setProperty('--drawer-backdrop', String(ratio));
-      });
-    }
-
-    // La posición real del scroll es la fuente de verdad: si la hoja terminó de
-    // asentarse fuera de pantalla (scrollLeft ≈ 0) tras haberse movido, cerramos el
-    // <dialog>. Antes dependía de que la hoja llegara al 99 % visible; si no llegaba
-    // (subpíxeles, swipe antes de terminar de abrir) el modal quedaba abierto e
-    // invisible, bloqueando toda la página.
-    // En Safari (iPad) el scroll puede quedar a medio camino (p. ej. asomando unos
-    // píxeles), así que al asentarse decidimos por mitades: menos de la mitad
-    // visible → cerrar; más de la mitad → completar la apertura.
-    let hasSlidIn = false;
-    let settleTimer = 0;
-    let touching = false;
-
-    const syncDrawerState = () => {
-      if (!this.drawer.open || touching) return;
-      const left = this.scroller.scrollLeft;
-      const max = this.scroller.scrollWidth - this.scroller.clientWidth;
-      if (!hasSlidIn || max <= 0) return;
-
-      if (left <= 2) {
-        this.drawer.close();
-      } else if (left >= max - 2) {
-        this.isDrawerOpen = true;
-        this.openCcBtn?.setAttribute('aria-expanded', 'true');
-      } else if (left < max / 2) {
-        this.drawer.close();
-      } else {
-        this.scroller.scrollTo({ left: max, behavior: 'auto' });
-      }
-    };
-
-    const scheduleSync = (delay = 150) => {
-      clearTimeout(settleTimer);
-      settleTimer = setTimeout(syncDrawerState, delay);
-    };
-
-    // No decidimos mientras el dedo sigue apoyado (arrastre lento sin eventos de scroll)
-    this.scroller.addEventListener('touchstart', () => {
-      touching = true;
-      clearTimeout(settleTimer);
-    }, { passive: true });
-    const endTouch = () => {
-      touching = false;
-      scheduleSync(); // si la inercia continúa, cada `scroll` lo vuelve a posponer
-    };
-    this.scroller.addEventListener('touchend', endTouch, { passive: true });
-    this.scroller.addEventListener('touchcancel', endTouch, { passive: true });
-
-    let lastLeft = 0;
-    this.scroller.addEventListener('scroll', () => {
-      const left = this.scroller.scrollLeft;
-      const max = this.scroller.scrollWidth - this.scroller.clientWidth;
-      const closing = left < lastLeft;
-      lastLeft = left;
-      if (left > 8) hasSlidIn = true;
-
-      // Cierre inmediato cuando la hoja ya casi salió y va hacia afuera: evita el
-      // "amague" de quedarse asomando mientras esperamos a que el scroll se asiente
-      if (closing && !touching && hasSlidIn && this.drawer.open && left < max * 0.1) {
-        clearTimeout(settleTimer);
-        this.drawer.close();
-        return;
-      }
-      // Respaldo para navegadores sin `scrollend` (Safari)
-      scheduleSync();
-    }, { passive: true });
-
-    this.scroller.addEventListener('scrollend', () => {
-      clearTimeout(settleTimer);
-      syncDrawerState();
-    });
-
-    // Cualquier cierre (swipe, botón, Esc o programático) deja el estado limpio
-    this.drawer.addEventListener('close', () => {
-      clearTimeout(settleTimer);
-      hasSlidIn = false;
-      lastLeft = 0;
-      this.isDrawerOpen = false;
-      this.openCcBtn?.setAttribute('aria-expanded', 'false');
-      document.activeElement?.blur();
-    });
-
-    // Intercepta Esc para cerrar deslizando hacia la derecha en lugar de cortar en seco
-    this.drawer.addEventListener('cancel', (event) => {
-      if (event.cancelable) {
+        this.ccDrawer.open();
+      } else if (event.key === 'ArrowRight' && this.currentView === 'hero') {
         event.preventDefault();
-        this.closeControlCenter();
-      }
-    });
-
-    // Permite cerrar haciendo swipe horizontal inverso (hacia la derecha) incluso con ratón/trackpad
-    let dragStart = null;
-    this.sheet.addEventListener('pointerdown', (event) => {
-      if (event.target.closest('input, button')) return;
-      dragStart = { x: event.clientX, y: event.clientY, time: performance.now() };
-    });
-
-    this.sheet.addEventListener('pointerup', (event) => {
-      if (!dragStart) return;
-      const dx = event.clientX - dragStart.x;
-      const dy = event.clientY - dragStart.y;
-      dragStart = null;
-      if (dx > 64 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-        this.closeControlCenter();
+        this.agentsDrawer.open();
       }
     });
   }
@@ -289,7 +131,7 @@ export class GestureNavigator {
    * de un swipe horizontal y el snap `mandatory` saltaba a la Botonera sin querer.
    * - Los primeros AXIS_LOCK_PX deciden el eje y el otro se ignora hasta soltar.
    * - Eje Y: la página sigue al dedo; al soltar se completa o se revierte.
-   * - Eje X hacia la izquierda: abre el Centro de Control.
+   * - Eje X hacia la izquierda: abre el Centro de Control; hacia la derecha, Agentes.
    */
   #setupHeroGestures() {
     const hero = this.heroScreen;
@@ -362,7 +204,9 @@ export class GestureNavigator {
       if (gesture.axis === 'x') {
         if (cancelled) return;
         const swipe = readSwipe(gesture, event);
-        if (swipe.dx < 0 && swipe.passes) this.openControlCenter();
+        if (!swipe.passes) return;
+        if (swipe.dx < 0) this.ccDrawer.open();
+        else this.agentsDrawer.open();
         return;
       }
 

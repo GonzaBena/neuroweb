@@ -7,6 +7,7 @@
 import { AppStore } from './core/store.js';
 import { ApiClient } from './core/api-client.js';
 import { GestureNavigator } from './core/gestures.js';
+import { SlideDrawer } from './core/slide-drawer.js';
 import { Hero3D } from './heroes/hero-3d.js';
 import { HeroMascot } from './heroes/hero-mascot.js';
 import { HeroManager } from './heroes/hero-manager.js';
@@ -41,11 +42,22 @@ async function bootstrap() {
     deckScreen: document.getElementById('deck-screen'),
     openDeckBtn: document.getElementById('open-deck-btn'),
     closeDeckBtn: document.getElementById('close-deck-btn'),
-    ccDrawer: document.getElementById('cc-drawer'),
-    ccScroller: document.getElementById('cc-scroller'),
-    ccSheet: document.getElementById('cc-sheet'),
-    openCcBtn: document.getElementById('open-cc-btn'),
-    closeCcBtn: document.getElementById('cc-close-btn')
+    ccDrawer: new SlideDrawer({
+      side: 'right',
+      drawer: document.getElementById('cc-drawer'),
+      scroller: document.getElementById('cc-scroller'),
+      sheet: document.getElementById('cc-sheet'),
+      openBtn: document.getElementById('open-cc-btn'),
+      closeBtn: document.getElementById('cc-close-btn')
+    }),
+    agentsDrawer: new SlideDrawer({
+      side: 'left',
+      drawer: document.getElementById('agents-drawer'),
+      scroller: document.getElementById('agents-scroller'),
+      sheet: document.getElementById('agents-sheet'),
+      openBtn: document.getElementById('open-agents-btn'),
+      closeBtn: document.getElementById('agents-close-btn')
+    })
   });
   gestures.init();
 
@@ -127,6 +139,7 @@ async function bootstrap() {
 function setupHeroGaze(mood) {
   const stage = document.getElementById('stage-vertical');
   const drawer = document.getElementById('cc-drawer');
+  const agentsDrawer = document.getElementById('agents-drawer');
 
   let lookingAtDeck = false;
   stage?.addEventListener('scroll', () => {
@@ -145,6 +158,14 @@ function setupHeroGaze(mood) {
       if (drawer.open) mood.look(0.6, 0, 2000);
       else mood.look(0.2, 0, 900);
     }).observe(drawer, { attributes: true, attributeFilter: ['open'] });
+  }
+
+  // Al abrir Agentes (a la izquierda) mira hacia allá
+  if (agentsDrawer) {
+    new MutationObserver(() => {
+      if (agentsDrawer.open) mood.look(-0.6, 0, 2000);
+      else mood.look(0.2, 0, 900);
+    }).observe(agentsDrawer, { attributes: true, attributeFilter: ['open'] });
   }
 }
 

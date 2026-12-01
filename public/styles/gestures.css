@@ -179,3 +179,26 @@
     100% { --drawer-backdrop: 1; }
   }
 }
+
+/* ==================== PANEL DE AGENTES: DRAWER ESPEJADO DESDE LA IZQUIERDA ==================== */
+/* Orden [hoja | cerrado]: abierto = scrollLeft 0. El snap "cerrado" queda al final. */
+
+.agents-drawer .cc-sheet {
+  scroll-snap-align: start;
+}
+
+.agents-drawer .cc-snap-closed {
+  scroll-snap-align: end;
+}
+
+@supports (animation-timeline: scroll()) {
+  .agents-drawer {
+    timeline-scope: --agents-slide;
+    animation: fade-cc-backdrop linear both reverse;
+    animation-timeline: --agents-slide;
+  }
+
+  .agents-drawer .cc-scroller {
+    scroll-timeline: --agents-slide x;
+  }
+}

@@ -456,6 +456,16 @@
   translate: -50% 0;
 }
 
+.edge-hint--left {
+  --icon-start: var(--icon-chevron-right);
+  --icon-style-size: 1.05em;
+  left: max(12px, env(safe-area-inset-left));
+  top: 50%;
+  translate: 0 -50%;
+  writing-mode: vertical-rl;
+  padding: 14px 7px;
+}
+
 .edge-hint--right {
   --icon-start: var(--icon-chevron-left);
   --icon-style-size: 1.05em;
