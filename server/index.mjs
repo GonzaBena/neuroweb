@@ -1,0 +1,187 @@
+/**
+ * Punto de entrada del servicio Neuroweb.
+ * Combina servidor HTTP (archivos estáticos, vendor Three.js, uploads y API REST)
+ * con WebSocket en tiempo real para sincronizar estado entre la PC y dispositivos móviles.
+ */
+
+import http from 'node:http';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { WebSocketServer } from 'ws';
+
+import {
+  getLocalLanIp,
+  PUBLIC_DIR,
+  SERVER_HOST,
+  SERVER_PORT,
+  THREE_BUILD_DIR,
+  UPLOADS_DIR
+} from './config.mjs';
+import { ConfigStore } from './services/config-store.mjs';
+import { SystemControlService } from './services/system-control.mjs';
+import { AppDiscoveryService } from './services/app-discovery.mjs';
+import { ActionRunner } from './services/action-runner.mjs';
+import { routeApiRequest } from './routes/api-router.mjs';
+
+const MIME_TYPES = {
+  '.html': 'text/html; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.ico': 'image/x-icon'
+};
+
+/**
+ * Sirve un archivo estático dentro de `baseDir` evitando saltos de directorio (`..`).
+ */
+async function serveStaticFile(res, baseDir, relativePath) {
+  const cleanRel = decodeURIComponent(relativePath).replace(/^\/+/, '');
+  const resolved = path.resolve(baseDir, cleanRel);
+  const resolvedBase = path.resolve(baseDir);
+
+  if (resolved !== resolvedBase && !resolved.startsWith(`${resolvedBase}${path.sep}`)) {
+    res.writeHead(403);
+    res.end('Acceso denegado');
+    return;
+  }
+
+  try {
+    const stat = await fs.stat(resolved);
+    const target = stat.isDirectory() ? path.join(resolved, 'index.html') : resolved;
+    const data = await fs.readFile(target);
+    const ext = path.extname(target).toLowerCase();
+    res.writeHead(200, {
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Cache-Control': baseDir === THREE_BUILD_DIR ? 'public, max-age=86400' : 'no-cache'
+    });
+    res.end(data);
+  } catch {
+    res.writeHead(404);
+    res.end('No encontrado');
+  }
+}
+
+/**
+ * Inicializa todos los servicios y arranca el servidor HTTP + WebSocket.
+ */
+export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
+  const configStore = new ConfigStore();
+  await configStore.init();
+
+  const systemControl = new SystemControlService();
+  const appDiscovery = new AppDiscoveryService();
+  const actionRunner = new ActionRunner(systemControl, appDiscovery);
+
+  const clients = new Set();
+
+  /** Envía un mensaje JSON a todos los clientes WebSocket conectados */
+  function broadcast(message) {
+    const raw = JSON.stringify(message);
+    for (const ws of clients) {
+      if (ws.readyState === 1) {
+        ws.send(raw);
+      }
+    }
+  }
+
+  /** Consulta y difunde el estado actual del sistema Linux */
+  async function broadcastSystemStatus() {
+    const status = await systemControl.getStatus();
+    broadcast({ type: 'system-status', payload: status });
+    return status;
+  }
+
+  const context = {
+    configStore,
+    systemControl,
+    appDiscovery,
+    actionRunner,
+    broadcast,
+    broadcastSystemStatus
+  };
+
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+
+    if (url.pathname.startsWith('/api/')) {
+      await routeApiRequest(req, res, url, context);
+      return;
+    }
+
+    if (url.pathname.startsWith('/uploads/')) {
+      await serveStaticFile(res, UPLOADS_DIR, url.pathname.slice('/uploads/'.length));
+      return;
+    }
+
+    if (url.pathname.startsWith('/vendor/three/')) {
+      await serveStaticFile(res, THREE_BUILD_DIR, url.pathname.slice('/vendor/three/'.length));
+      return;
+    }
+
+    const staticRel = url.pathname === '/' ? 'index.html' : url.pathname;
+    await serveStaticFile(res, PUBLIC_DIR, staticRel);
+  });
+
+  const wss = new WebSocketServer({ server, path: '/ws' });
+
+  wss.on('connection', async (ws) => {
+    clients.add(ws);
+    // Envía estado inicial apenas se conecta un dispositivo
+    ws.send(JSON.stringify({ type: 'state-updated', payload: configStore.getState() }));
+    try {
+      const status = await systemControl.getStatus();
+      if (ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'system-status', payload: status }));
+      }
+    } catch {
+      // Si algún subsistema falla en el arranque, el polling posterior reintentará
+    }
+
+    ws.on('close', () => {
+      clients.delete(ws);
+    });
+  });
+
+  // Sincronización periódica ligera solo mientras haya clientes conectados
+  let lastStatusSnapshot = '';
+  const pollTimer = setInterval(async () => {
+    if (clients.size === 0) return;
+    try {
+      const status = await systemControl.getStatus();
+      const serialized = JSON.stringify(status);
+      if (serialized !== lastStatusSnapshot) {
+        lastStatusSnapshot = serialized;
+        broadcast({ type: 'system-status', payload: status });
+      }
+    } catch {
+      // Silencioso para evitar ruido si un comando puntual vence por timeout
+    }
+  }, 2500);
+  pollTimer.unref();
+
+  await new Promise((resolve) => {
+    server.listen(port, host, resolve);
+  });
+
+  const lanIp = getLocalLanIp();
+  console.log(`\n🖤 Neuroweb PC Deck activo:`);
+  console.log(`   Local: http://localhost:${port}`);
+  console.log(`   Red Wi-Fi (LAN): http://${lanIp}:${port}\n`);
+
+  return { server, wss, pollTimer, configStore };
+}
+
+// Solo arranca automáticamente si se ejecuta directamente con `node server/index.mjs`
+if (import.meta.url === `file://${process.argv[1]}`) {
+  startServer().catch((error) => {
+    console.error('Error fatal al iniciar Neuroweb:', error);
+    process.exit(1);
+  });
+}

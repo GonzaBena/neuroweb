@@ -1,0 +1,11 @@
+# Dependencias
+node_modules/
+
+# Datos de ejecución y configuración personal (la app crea config.json por defecto si falta)
+data/
+
+# Sistema / editores
+.DS_Store
+*.swp
+.vscode/
+.idea/

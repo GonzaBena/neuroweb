@@ -1,0 +1,181 @@
+/**
+ * Arquitectura de gestos a pantalla completa sin popeo:
+ * 1) Escenario vertical scroll-snap (Hero 100svh <-> Botonera 100svh).
+ * 2) Drawer lateral derecho a pantalla completa (100dvw × 100svh) para el Panel Linux/iOS.
+ */
+
+.stage-vertical {
+  position: relative;
+  width: 100dvw;
+  height: 100svh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  overscroll-behavior: contain;
+  background: var(--bg-oled);
+}
+
+.stage-vertical::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .stage-vertical {
+    scroll-behavior: smooth;
+  }
+}
+
+.stage-page {
+  position: relative;
+  width: 100dvw;
+  height: 100svh;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  overflow: hidden;
+  /* El navegador solo se queda con el pan vertical (scroll-snap entre pantallas).
+     Los swipes horizontales llegan enteros a JS: con `manipulation` Safari se
+     adueñaba del gesto, disparaba pointercancel y el swipe nunca se reconocía. */
+  touch-action: pan-y;
+}
+
+/* En el Hero todos los gestos los decide JS con bloqueo de eje (gestures.js):
+   con pan-y, Safari se quedaba con la deriva vertical de los swipes horizontales. */
+.hero-screen {
+  touch-action: none;
+}
+
+/* Si la grilla tiene scroll propio, llegar arriba no debe arrastrar el escenario
+   y devolver al Hero sin querer; para volver están la barra superior y la flecha. */
+.deck-grid-wrapper {
+  overscroll-behavior-y: contain;
+}
+
+/* Profundidad sutil en el Hero cuando sube la Botonera */
+@supports (animation-timeline: scroll()) {
+  .stage-vertical {
+    timeline-scope: --stage-y;
+    scroll-timeline: --stage-y y;
+  }
+
+  .hero-viewport {
+    animation: hero-recede linear both;
+    animation-timeline: --stage-y;
+    animation-range: 0% 100%;
+  }
+
+  @keyframes hero-recede {
+    from {
+      opacity: 1;
+      scale: 1;
+    }
+    to {
+      opacity: 0.3;
+      scale: 0.92;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-viewport {
+      animation: none;
+    }
+  }
+}
+
+/* ==================== PANEL DE CONTROL (DRAWER PANTALLA COMPLETA) ==================== */
+
+.cc-drawer {
+  --drawer-backdrop: 0;
+
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+}
+
+/* Al abrir, el foco queda en el propio diálogo (no en el botón "atrás"), sin anillo */
+.cc-drawer:focus,
+.cc-drawer:focus-visible {
+  outline: none;
+}
+
+.cc-drawer::backdrop {
+  background: #000000;
+  opacity: calc(var(--drawer-backdrop) * 0.82);
+}
+
+.cc-scroller {
+  position: relative;
+  display: grid;
+  grid-template-columns: 100dvw 100dvw;
+  width: 100dvw;
+  height: 100svh;
+  overflow-x: scroll;
+  overflow-y: hidden;
+  overscroll-behavior: none;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+
+.cc-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cc-scroller {
+    scroll-behavior: smooth;
+  }
+}
+
+.cc-snap-closed {
+  width: 100dvw;
+  height: 100svh;
+  scroll-snap-align: start;
+  scroll-initial-target: nearest;
+}
+
+.cc-sheet {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  width: 100dvw;
+  height: 100svh;
+  background: #060706;
+  color: var(--text-primary);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-snap-align: end;
+  scrollbar-width: none;
+}
+
+.cc-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .cc-drawer {
+    timeline-scope: --cc-slide;
+    animation: fade-cc-backdrop linear both;
+    animation-timeline: --cc-slide;
+  }
+
+  .cc-scroller {
+    scroll-timeline: --cc-slide x;
+  }
+
+  @property --drawer-backdrop {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  @keyframes fade-cc-backdrop {
+    0% { --drawer-backdrop: 0; }
+    100% { --drawer-backdrop: 1; }
+  }
+}

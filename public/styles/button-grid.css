@@ -1,0 +1,815 @@
+/**
+ * Estilos de la Botonera — Tactile Pad Matrix (100dvw × 100svh).
+ * Barra superior minimalista con solo la flecha ▼ + presets uniformes.
+ * Pads inspirados en hardware modular con LED lima, íconos vectoriales y
+ * modo imagen a sangre completa con degradado inferior a negro.
+ */
+
+.deck-screen {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  background: var(--bg-oled);
+  padding:
+    max(12px, env(safe-area-inset-top))
+    max(18px, env(safe-area-inset-right))
+    max(18px, env(safe-area-inset-bottom))
+    max(18px, env(safe-area-inset-left));
+  gap: 12px;
+}
+
+.deck-topbar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.deck-close-arrow {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    scale var(--dur-fast) ease;
+}
+
+@media (hover: hover) {
+  .deck-close-arrow:hover {
+    background: var(--surface-pad-hover);
+    border-color: var(--border-lime);
+    color: var(--accent-lime);
+  }
+}
+
+.grid-size-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+}
+
+.size-pill {
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  transition:
+    background-color 200ms var(--ease-out-smooth),
+    color 180ms ease,
+    scale var(--dur-fast) ease;
+}
+
+@media (hover: hover) {
+  .size-pill:hover {
+    color: var(--text-primary);
+  }
+}
+
+.size-pill.is-active {
+  background: var(--accent-lime);
+  color: var(--text-on-lime);
+  box-shadow: 0 0 14px rgba(168, 255, 46, 0.25);
+}
+
+/* Chasis oscuro que enmarca la matriz táctil */
+.deck-grid-wrapper {
+  min-height: 0;
+  height: 100%;
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  padding: 12px;
+  border-radius: var(--radius-xl);
+  background: #090a09;
+  border: 1px solid var(--border-subtle);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  container-type: size;
+}
+
+.deck-grid-wrapper::-webkit-scrollbar {
+  display: none;
+}
+
+.deck-grid {
+  --grid-cols: 4;
+  --grid-rows: 3;
+  --grid-gap: 12px;
+
+  display: grid;
+  grid-template-columns: repeat(var(--grid-cols), minmax(0, 1fr));
+  grid-auto-rows: calc((100cqh - (var(--grid-rows) - 1) * var(--grid-gap)) / var(--grid-rows));
+  gap: var(--grid-gap);
+  width: 100%;
+  min-height: 100%;
+  align-content: start;
+}
+
+.deck-tile {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  container-type: size;
+  view-transition-name: match-element;
+}
+
+::view-transition-group(*) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+/* ==================== PAD ASIGNADO ==================== */
+
+.deck-btn {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: clamp(10px, 5cqmin, 18px);
+  border-radius: var(--radius-md);
+  background: linear-gradient(180deg, #171917 0%, #111311 100%);
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  overflow: hidden;
+  text-align: left;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  transition:
+    background 200ms ease,
+    border-color 200ms ease,
+    box-shadow 220ms ease,
+    scale 130ms var(--ease-out-smooth);
+}
+
+@media (hover: hover) {
+  .deck-btn:hover {
+    border-color: rgba(168, 255, 46, 0.32);
+    background: radial-gradient(circle at 50% 42%, rgba(168, 255, 46, 0.08), #141614 76%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      inset 0 0 26px rgba(168, 255, 46, 0.08);
+  }
+}
+
+.deck-btn.is-triggered {
+  border-color: var(--accent-lime);
+  background: radial-gradient(circle at 50% 42%, rgba(168, 255, 46, 0.16), #141812 78%);
+  box-shadow:
+    0 0 22px rgba(168, 255, 46, 0.24),
+    inset 0 0 30px rgba(168, 255, 46, 0.16);
+}
+
+/* Fila superior del pad: número de slot + LED */
+.pad-top {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.pad-index {
+  font-family: var(--font-mono);
+  font-size: clamp(0.65rem, 6cqmin, 0.78rem);
+  color: var(--text-muted);
+  letter-spacing: 0.06em;
+}
+
+.pad-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.deck-btn.is-triggered .pad-led {
+  background: var(--accent-lime);
+  box-shadow: 0 0 10px var(--accent-lime), 0 0 4px #ffffff;
+}
+
+@media (hover: hover) {
+  .deck-btn:hover .pad-led {
+    background: var(--accent-lime);
+    box-shadow: 0 0 10px var(--accent-lime), 0 0 4px #ffffff;
+  }
+}
+
+/* Centro del pad (modo ícono / emoji) */
+.pad-center {
+  position: relative;
+  z-index: 3;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 4cqmin, 12px);
+  min-height: 0;
+  text-align: center;
+}
+
+.pad-icon {
+  width: clamp(24px, 24cqmin, 46px);
+  height: clamp(24px, 24cqmin, 46px);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  transition: color 180ms ease, filter 200ms ease, scale 180ms ease;
+}
+
+.pad-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.deck-btn.is-triggered .pad-icon {
+  color: var(--accent-lime);
+  filter: drop-shadow(0 0 10px rgba(168, 255, 46, 0.45));
+}
+
+@media (hover: hover) {
+  .deck-btn:hover .pad-icon {
+    color: var(--accent-lime);
+    filter: drop-shadow(0 0 10px rgba(168, 255, 46, 0.45));
+  }
+}
+
+.pad-emoji {
+  font-size: clamp(1.6rem, 22cqmin, 3.2rem);
+  line-height: 1;
+}
+
+.pad-title {
+  max-width: 100%;
+  font-family: var(--font-mono);
+  font-size: clamp(0.74rem, 7.5cqmin, 0.96rem);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-btn.is-triggered .pad-title {
+  color: var(--accent-lime);
+}
+
+/* Pie técnico del pad */
+.pad-bottom {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: clamp(0.6rem, 5.2cqmin, 0.72rem);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.pad-status-tag {
+  color: var(--text-muted);
+  transition: color 180ms ease;
+}
+
+.deck-btn.is-triggered .pad-status-tag {
+  color: var(--accent-lime);
+}
+
+@media (hover: hover) {
+  .deck-btn:hover .pad-status-tag {
+    color: var(--accent-lime);
+  }
+}
+
+/* ==================== PAD CON IMAGEN + DEGRADADO NEGRO INFERIOR ==================== */
+
+.deck-btn--has-image {
+  background: #0a0b0a;
+}
+
+.deck-btn-bg-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+  transition: scale 320ms var(--ease-out-smooth);
+}
+
+@media (hover: hover) {
+  .deck-btn--has-image:hover .deck-btn-bg-img {
+    scale: 1.04;
+  }
+}
+
+/* Degradado inferior hacia negro para lectura impecable del título sobre la imagen */
+.deck-btn--has-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: linear-gradient(
+    to top,
+    rgba(2, 3, 2, 0.97) 0%,
+    rgba(2, 3, 2, 0.76) 36%,
+    rgba(2, 3, 2, 0.2) 68%,
+    rgba(2, 3, 2, 0.42) 100%
+  );
+  pointer-events: none;
+}
+
+.deck-btn--has-image .pad-index {
+  color: rgba(255, 255, 255, 0.78);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+.deck-btn--has-image .pad-image-footer {
+  position: relative;
+  z-index: 3;
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.deck-btn--has-image .pad-title {
+  font-family: var(--font-sans);
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-size: clamp(0.86rem, 8.5cqmin, 1.12rem);
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+}
+
+.deck-btn--has-image .pad-bottom {
+  color: rgba(235, 240, 232, 0.65);
+}
+
+/* ==================== PAD VACÍO (+ ASIGNAR) ==================== */
+
+.deck-btn--empty {
+  background: var(--surface-empty);
+  border: 1px solid rgba(255, 255, 255, 0.045);
+  box-shadow: none;
+}
+
+@media (hover: hover) {
+  .deck-btn--empty:hover {
+    background: #121512;
+    border-color: rgba(168, 255, 46, 0.3);
+  }
+}
+
+.deck-empty-plus {
+  --icon: var(--icon-plus);
+  --icon-style-size: clamp(20px, 16cqmin, 30px);
+  color: var(--text-muted);
+  display: inline-grid;
+  place-items: center;
+  transition: color 180ms ease;
+}
+
+.deck-empty-label {
+  font-family: var(--font-mono);
+  font-size: clamp(0.62rem, 5.5cqmin, 0.74rem);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+@media (hover: hover) {
+  .deck-btn--empty:hover .deck-empty-plus,
+  .deck-btn--empty:hover .deck-empty-label {
+    color: var(--accent-lime);
+  }
+}
+
+/* Botón discreto de edición en la esquina superior derecha */
+.deck-edit-btn {
+  --icon: var(--icon-pencil);
+  --icon-style-size: 14px;
+  --icon-style-alt: "Editar";
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 5;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-xs);
+  background: rgba(10, 12, 10, 0.86);
+  border: 1px solid var(--border-medium);
+  color: var(--text-secondary);
+  display: grid;
+  place-items: center;
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease, border-color var(--dur-fast) ease, color var(--dur-fast) ease;
+}
+
+@media (hover: hover) {
+  .deck-tile:hover .deck-edit-btn,
+  .deck-tile:focus-within .deck-edit-btn {
+    opacity: 1;
+  }
+
+  .deck-edit-btn:hover {
+    border-color: var(--accent-lime);
+    color: var(--accent-lime);
+  }
+}
+
+@media (hover: none) {
+  .deck-edit-btn {
+    opacity: 0.85;
+  }
+}
+
+/* ==================== CARPETAS ==================== */
+
+/* Migas de pan: Inicio › Juegos › Steam (también zonas para soltar) */
+.deck-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 16px;
+}
+
+.deck-breadcrumb[hidden] {
+  display: none;
+}
+
+.deck-crumb {
+  min-height: 32px;
+  max-width: 14ch;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--surface-panel);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) ease,
+    border-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.deck-crumb[aria-current='page'] {
+  color: var(--accent-lime);
+  border-color: var(--border-lime);
+  background: var(--accent-lime-soft);
+}
+
+@media (hover: hover) {
+  .deck-crumb:not([aria-current='page']):hover {
+    border-color: var(--border-lime);
+    color: var(--accent-lime);
+  }
+}
+
+.deck-crumb-sep {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+/* Durante el arrastre, las migas ancestro invitan a soltar */
+.deck-breadcrumb.is-drop-zone .deck-crumb:not([aria-current='page']) {
+  border-style: dashed;
+  border-color: var(--border-lime);
+}
+
+/* Pad carpeta: pestaña superior y acento lima suave */
+.deck-btn--folder {
+  background:
+    linear-gradient(180deg, rgba(168, 255, 46, 0.06) 0%, transparent 46%),
+    linear-gradient(180deg, #171917 0%, #111311 100%);
+  border-color: rgba(168, 255, 46, 0.2);
+}
+
+.deck-btn--folder::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 18%;
+  width: 26%;
+  height: 3px;
+  border-radius: 0 0 3px 3px;
+  background: var(--accent-lime-dim);
+  opacity: 0.75;
+  z-index: 3;
+}
+
+.deck-btn--folder .pad-icon {
+  color: var(--accent-lime);
+}
+
+/* ==================== ARRASTRAR Y SOLTAR ==================== */
+
+.deck-btn {
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.is-deck-dragging,
+.is-deck-dragging * {
+  cursor: grabbing !important;
+  user-select: none;
+}
+
+.deck-tile.is-drag-source {
+  opacity: 0.32;
+}
+
+.deck-drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  view-transition-name: none;
+  scale: 1.05;
+  rotate: -1.5deg;
+  filter: drop-shadow(0 18px 30px rgba(0, 0, 0, 0.7));
+  transition: scale 160ms var(--ease-out-smooth);
+}
+
+.deck-drag-ghost .deck-btn {
+  border-color: var(--accent-lime);
+  box-shadow: 0 0 22px var(--accent-lime-glow);
+}
+
+.deck-drag-ghost .deck-edit-btn {
+  display: none;
+}
+
+.deck-tile.is-drop-target .deck-btn {
+  border-color: var(--accent-lime);
+  box-shadow:
+    0 0 0 2px var(--accent-lime-soft),
+    0 0 24px var(--accent-lime-glow);
+  scale: 1.03;
+}
+
+.deck-tile.is-drop-target .deck-btn--folder {
+  scale: 1.07;
+}
+
+.deck-crumb.is-drop-target {
+  border-style: solid;
+  color: #0a0a0a;
+  background: var(--accent-lime);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-drag-ghost {
+    rotate: none;
+    transition: none;
+  }
+
+  .deck-tile.is-drop-target .deck-btn,
+  .deck-tile.is-drop-target .deck-btn--folder {
+    scale: none;
+  }
+}
+
+/* ==================== TACHO DE BASURA (SOLO DURANTE EL ARRASTRE) ==================== */
+
+/* Reposo: escondido como una gota dentro de la esquina inferior derecha */
+.deck-trash {
+  --trash-from-corner: 70px;
+  position: absolute;
+  right: max(28px, calc(env(safe-area-inset-right) + 16px));
+  bottom: max(28px, calc(env(safe-area-inset-bottom) + 16px));
+  z-index: 50;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--accent-red);
+  background: rgba(20, 6, 6, 0.92);
+  border: 2px solid var(--accent-red);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), inset 0 -6px 14px rgba(255, 85, 77, 0.12);
+  opacity: 0;
+  scale: 0.3;
+  translate: var(--trash-from-corner) var(--trash-from-corner);
+  pointer-events: none;
+  /* Al irse se escurre de vuelta hacia la esquina */
+  transition:
+    opacity 260ms ease 60ms,
+    scale 320ms cubic-bezier(0.5, 0, 0.75, 0),
+    translate 320ms cubic-bezier(0.5, 0, 0.75, 0),
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.deck-trash svg {
+  transition: scale 160ms var(--ease-out-smooth), rotate 200ms ease;
+}
+
+/* Visible: sale de la esquina como líquido, se asienta y queda flotando */
+.is-deck-dragging .deck-trash,
+.deck-trash.is-swallowing {
+  opacity: 1;
+  scale: 1;
+  translate: 0 0;
+  /* Necesario para que elementFromPoint lo detecte como destino */
+  pointer-events: auto;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    box-shadow 160ms ease,
+    scale 200ms var(--ease-out-smooth);
+  animation:
+    trash-ooze-in 680ms backwards,
+    trash-float 2.6s ease-in-out 680ms infinite,
+    trash-blob 3.4s ease-in-out 680ms infinite;
+}
+
+.deck-trash.is-swallowing {
+  pointer-events: none;
+}
+
+/* Cada keyframe es un extremo del rebote (velocidad cero), así que cada tramo
+   acelera y frena con ease-in-out y no hay tirones al pasar de un tramo al otro.
+   (Antes cada tramo usaba una curva con rebote propio: frenaba, se quedaba quieto
+   y arrancaba de golpe en el siguiente.) */
+@keyframes trash-ooze-in {
+  0% {
+    opacity: 0;
+    translate: var(--trash-from-corner) var(--trash-from-corner);
+    scale: 0.25 0.45;
+    border-radius: 70% 30% 50% 50% / 30% 50% 50% 70%;
+    animation-timing-function: cubic-bezier(0.2, 0.6, 0.35, 1);
+  }
+  15% {
+    opacity: 1;
+  }
+  42% {
+    translate: -6px -7px;
+    scale: 0.84 1.2;
+    border-radius: 42% 58% 40% 60% / 62% 38% 62% 38%;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  64% {
+    translate: 2px 2px;
+    scale: 1.1 0.9;
+    border-radius: 56% 44% 54% 46% / 46% 54% 46% 54%;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  83% {
+    translate: 0 0;
+    scale: 0.97 1.03;
+    border-radius: 49% 51% 50% 50%;
+    animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1);
+  }
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+    border-radius: 50%;
+  }
+}
+
+/* Flotación suave (usa `transform` para componerse con `translate` y `scale`) */
+@keyframes trash-float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-7px) rotate(-3deg); }
+}
+
+/* Contorno que "respira" como una gota */
+@keyframes trash-blob {
+  0%, 100% { border-radius: 50%; }
+  25% { border-radius: 54% 46% 52% 48% / 47% 53% 47% 53%; }
+  50% { border-radius: 47% 53% 45% 55% / 54% 46% 54% 46%; }
+  75% { border-radius: 52% 48% 55% 45% / 49% 51% 49% 51%; }
+}
+
+/* Pad encima del tacho: se llena de rojo, crece y la tapa se inclina */
+.deck-trash.is-drop-target {
+  background: var(--accent-red);
+  color: #ffffff;
+  scale: 1.18;
+  box-shadow:
+    0 0 0 6px rgba(255, 85, 77, 0.22),
+    0 0 30px rgba(255, 85, 77, 0.5);
+}
+
+.deck-trash.is-drop-target svg {
+  scale: 1.08;
+  rotate: -8deg;
+}
+
+/* Trago: el tacho se aplasta y rebota cuando el pad termina de entrar */
+.deck-trash.is-swallowing {
+  background: var(--accent-red);
+  color: #ffffff;
+  /* float y blob con los mismos parámetros: el navegador los continúa sin reiniciarlos */
+  animation:
+    trash-gulp 520ms 220ms both,
+    trash-float 2.6s ease-in-out 680ms infinite,
+    trash-blob 3.4s ease-in-out 680ms infinite;
+}
+
+@keyframes trash-gulp {
+  0% { scale: 1.18; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  28% { scale: 1.32 0.78; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  55% { scale: 0.9 1.12; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  80% { scale: 1.04 0.97; animation-timing-function: cubic-bezier(0.45, 0, 0.55, 1); }
+  100% { scale: 1; }
+}
+
+/* Charco rojo que se extiende desde la esquina mientras el tacho está afuera */
+.deck-trash-pool {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 49;
+  width: 260px;
+  height: 260px;
+  border-top-left-radius: 100%;
+  background: radial-gradient(
+    circle at 100% 100%,
+    rgba(255, 85, 77, 0.3) 0%,
+    rgba(255, 85, 77, 0.12) 38%,
+    transparent 70%
+  );
+  pointer-events: none;
+  transform-origin: 100% 100%;
+  opacity: 0;
+  scale: 0;
+  transition: opacity 300ms ease, scale 380ms cubic-bezier(0.5, 0, 0.75, 0);
+}
+
+.is-deck-dragging .deck-trash-pool,
+.deck-screen:has(.deck-trash.is-swallowing) .deck-trash-pool {
+  opacity: 1;
+  scale: 1;
+  transition: opacity 240ms ease, scale 520ms cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+/* El fantasma se encoge y se vuelve translúcido sobre el tacho (si no, lo tapa entero) */
+.deck-drag-ghost {
+  transition: scale 180ms var(--ease-out-smooth), opacity 160ms ease, rotate 180ms ease;
+}
+
+.deck-drag-ghost.is-over-trash {
+  scale: 0.32;
+  rotate: 0deg;
+  opacity: 0.6;
+}
+
+/* El pad de origen ya no vuelve a aparecer mientras se confirma el borrado */
+.deck-tile.is-trashing {
+  opacity: 0;
+  scale: 0.85;
+  transition: opacity 200ms ease, scale 260ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-trash,
+  .is-deck-dragging .deck-trash,
+  .deck-trash.is-swallowing,
+  .deck-trash.is-drop-target,
+  .deck-trash-pool {
+    animation: none;
+    scale: none;
+    translate: none;
+  }
+}

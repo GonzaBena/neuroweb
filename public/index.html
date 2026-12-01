@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Neuroweb · Control de PC</title>
+
+  <!-- Mapa de importación local hacia Three.js instalado con pnpm (sin CDN externo) -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/three/three.module.js"
+      }
+    }
+  </script>
+
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/base.css">
+  <link rel="stylesheet" href="/styles/gestures.css">
+  <link rel="stylesheet" href="/styles/heroes.css">
+  <link rel="stylesheet" href="/styles/button-grid.css">
+  <link rel="stylesheet" href="/styles/control-center.css">
+  <link rel="stylesheet" href="/styles/modal.css">
+</head>
+<body>
+  <!-- Escenario vertical con scroll-snap: Vista 1 = Hero (100svh), Vista 2 = Botonera (100svh) -->
+  <main class="stage-vertical" id="stage-vertical" aria-label="Navegación principal">
+
+    <!-- ==================== VISTA 1: HERO PRINCIPAL ==================== -->
+    <section class="stage-page hero-screen" id="hero-screen" aria-label="Pantalla principal">
+      <!-- Barra superior discreta: estado de conexión, QR para celular y selector de Hero -->
+      <header class="hero-topbar">
+        <div class="hero-status-group">
+          <span class="connection-pill" id="connection-pill" data-state="connecting">
+            <span class="connection-dot" aria-hidden="true"></span>
+            <span class="connection-label">Conectando</span>
+          </span>
+          <button type="button" class="pill-btn" id="open-qr-btn" aria-label="Conectar desde otro dispositivo con código QR">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="7" rx="1"/>
+              <rect x="14" y="3" width="7" height="7" rx="1"/>
+              <rect x="3" y="14" width="7" height="7" rx="1"/>
+              <path d="M14 14h3v3h-3zM20 14v3M14 20h6M20 20h1"/>
+            </svg>
+            <span>QR</span>
+          </button>
+        </div>
+
+        <div class="hero-switcher" role="group" aria-label="Seleccionar vista principal">
+          <button type="button" class="switcher-btn is-active" data-hero-switch="3d" aria-pressed="true">Núcleo</button>
+          <button type="button" class="switcher-btn" data-hero-switch="mascot" aria-pressed="false">Mascota</button>
+        </div>
+      </header>
+
+      <!-- Contenedor de los Heroes intercambiables a pantalla completa -->
+      <div class="hero-viewport" id="hero-viewport">
+        <!-- Hero A: Núcleo, esfera de puntos que refleja el estado del PC -->
+        <div class="hero-layer is-active" id="hero-layer-3d" data-hero-layer="3d">
+          <div class="hero-3d-canvas" id="hero-3d-canvas" aria-hidden="true"></div>
+          <div class="hero-3d-orbit-zone" id="hero-3d-container" role="img" aria-label="Núcleo que refleja el estado del PC, mantén presionado y arrastra para girarlo"></div>
+        </div>
+
+        <!-- Hero B: Mascota, solo ojos sobre el negro OLED -->
+        <div class="hero-layer" id="hero-layer-mascot" data-hero-layer="mascot" hidden>
+          <div class="mascot-stage">
+            <button type="button" class="mascot-face" id="mascot-face" data-mood="idle" aria-label="Mascota interactiva, toca para saludar">
+              <span class="mascot-eyes" aria-hidden="true">
+                <span class="mascot-eye" data-eye="left"></span>
+                <span class="mascot-eye" data-eye="right"></span>
+              </span>
+              <span class="mascot-zz" aria-hidden="true">z</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pausa común de la animación de ambos Heroes (WCAG 2.2.2) -->
+      <button type="button" class="hero-motion-toggle" id="hero-motion-toggle" aria-label="Pausar animación">
+        <span data-pause-label>Pausar</span>
+      </button>
+
+      <!-- Indicadores discretos de navegación gestual -->
+      <button type="button" class="edge-hint edge-hint--right icon-start" id="open-cc-btn" aria-label="Abrir panel de control" aria-expanded="false" aria-controls="cc-drawer">
+        <span>Control</span>
+      </button>
+
+      <button type="button" class="edge-hint edge-hint--bottom icon-start" id="open-deck-btn" aria-label="Desliza hacia arriba para abrir la botonera">
+        <span>Botonera</span>
+      </button>
+    </section>
+
+    <!-- ==================== VISTA 2: BOTONERA A PANTALLA COMPLETA ==================== -->
+    <section class="stage-page deck-screen" id="deck-screen" aria-label="Botonera de control">
+      <!-- Barra superior limpia: solo flecha hacia abajo para volver al Hero -->
+      <header class="deck-topbar">
+        <button type="button" class="deck-close-arrow" id="close-deck-btn" aria-label="Volver a la pantalla principal">
+          <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m6 9 6 6 6-6"/>
+          </svg>
+        </button>
+        <!-- Migas de pan de carpetas (también zonas para soltar al arrastrar) -->
+        <nav class="deck-breadcrumb" id="deck-breadcrumb" aria-label="Ruta de carpetas" hidden></nav>
+      </header>
+
+      <!-- Grilla uniforme con botones asignados y botones vacíos táctiles -->
+      <div class="deck-grid-wrapper" id="deck-grid-wrapper">
+        <div class="deck-grid" id="deck-grid"></div>
+      </div>
+
+      <!-- Tacho de basura: solo aparece mientras se arrastra un pad; soltar encima lo elimina -->
+      <div class="deck-trash-pool" aria-hidden="true"></div>
+      <div class="deck-trash" id="deck-trash" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 6h18"/>
+          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+          <line x1="10" x2="10" y1="11" y2="17"/>
+          <line x1="14" x2="14" y1="11" y2="17"/>
+        </svg>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== PANEL DE CONTROL ESTILO iOS (A PANTALLA COMPLETA) ==================== -->
+  <dialog class="cc-drawer" id="cc-drawer" aria-label="Panel de control del sistema" tabindex="-1" autofocus>
+    <div class="cc-scroller" id="cc-scroller">
+      <!-- Punto de snap "cerrado": elemento real porque Safari no hace snap en ::before -->
+      <div class="cc-snap-closed" aria-hidden="true"></div>
+      <div class="cc-sheet" id="cc-sheet">
+        <header class="cc-header">
+          <button type="button" class="cc-back-btn" id="cc-close-btn" aria-label="Volver a la pantalla principal">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m9 18 6-6-6-6"/>
+            </svg>
+          </button>
+          <span class="cc-header-title">Centro de Control</span>
+        </header>
+
+        <div class="cc-content" id="cc-content">
+          <!-- Renderizado modular por control-center.js -->
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ==================== MODAL EDITOR SIMPLE DE BOTÓN ==================== -->
+  <dialog class="app-dialog app-dialog--wide" id="action-editor-dialog" aria-labelledby="editor-dialog-title">
+    <form class="dialog-card" id="action-editor-form" method="dialog">
+      <header class="dialog-header">
+        <h2 id="editor-dialog-title">Configurar botón</h2>
+        <button type="button" class="icon icon-close-btn" data-close-editor aria-label="Cerrar editor"></button>
+      </header>
+
+      <div class="dialog-body dialog-body--split" id="editor-dialog-body">
+        <!-- Renderizado por action-editor.js -->
+      </div>
+
+      <footer class="dialog-footer" id="editor-dialog-footer">
+        <button type="button" class="btn-danger" id="editor-delete-btn" hidden>Vaciar botón</button>
+        <div class="dialog-footer-right">
+          <button type="button" class="btn-secondary" data-close-editor>Cancelar</button>
+          <button type="submit" class="btn-primary">Guardar</button>
+        </div>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- ==================== MODAL CÓDIGO QR DE CONEXIÓN LAN ==================== -->
+  <dialog class="app-dialog" id="qr-dialog" aria-labelledby="qr-dialog-title">
+    <div class="dialog-card dialog-card--compact">
+      <header class="dialog-header">
+        <h2 id="qr-dialog-title">Conectar desde otro dispositivo</h2>
+        <button type="button" class="icon icon-close-btn" id="qr-close-btn" aria-label="Cerrar"></button>
+      </header>
+      <div class="qr-body" id="qr-body">
+        <p class="qr-hint">Escanea este código desde tu celular o tablet en la misma red Wi-Fi:</p>
+        <div class="qr-box" id="qr-box" aria-live="polite">Cargando QR...</div>
+        <code class="qr-url" id="qr-url"></code>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Contenedor de notificaciones toast sin popeo -->
+  <div class="toast-region" id="toast-region" popover="manual" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

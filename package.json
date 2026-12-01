@@ -1,0 +1,21 @@
+{
+  "name": "neuroweb-pc-deck",
+  "version": "1.0.0",
+  "description": "Botonera de control para PC con fondo negro OLED, gestos fluidos, Hero 3D/Mascota y Panel de Control estilo iOS",
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.mjs",
+    "dev": "node --watch server/index.mjs",
+    "test": "node --test server/tests/*.test.mjs",
+    "daemon": "./neuroweb.sh start",
+    "stop": "./neuroweb.sh stop",
+    "restart": "./neuroweb.sh restart",
+    "status": "./neuroweb.sh status",
+    "logs": "./neuroweb.sh logs"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4",
+    "three": "^0.187.0",
+    "ws": "^8.23.1"
+  }
+}

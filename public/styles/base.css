@@ -1,0 +1,310 @@
+/**
+ * Estilos base globales: fondo OLED negro mate, foco accesible lima y notificaciones toast.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: var(--bg-oled);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* Foco de ratón/toque limpio sin contorno, manteniendo foco visible en teclado (WCAG) */
+:where(a, button, [role="button"], [tabindex]):focus:not(:focus-visible) {
+  outline: none;
+}
+
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--accent-lime);
+  outline-offset: 2px;
+}
+
+:where(button):active {
+  scale: 0.97;
+}
+
+/* ==================== MOTOR DE ÍCONOS CSS (Modern Web Guidance) ==================== */
+
+@property --icon-start {
+  syntax: "*";
+  inherits: false;
+}
+
+@property --icon-end {
+  syntax: "*";
+  inherits: false;
+}
+
+.icon:empty {
+  --icon-start: var(--icon);
+}
+
+/* Fallback universal para navegadores sin @container style(--icon-start) */
+:where(.icon-start, .icon:empty)::before {
+  content: image-set(linear-gradient(transparent 0 100%), var(--icon-start)) / var(--icon-style-alt, "");
+  display: inline-block;
+  width: var(--icon-style-size, 1em);
+  height: var(--icon-style-size, 1em);
+  background-color: var(--icon-style-color, currentColor);
+  mask: var(--icon-start) no-repeat center / contain;
+  vertical-align: calc(0.5cap - var(--icon-style-size, 1em) / 2 + var(--icon-style-voffset, -0.02em));
+  flex: none;
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+
+:where(.icon-start)::before {
+  --icon-start: inherit;
+}
+
+:where(.icon:empty)::before {
+  --icon-start: var(--icon);
+}
+
+:where(.icon-start:not(.icon, :empty))::before {
+  margin-inline-end: var(--icon-style-spacing, 0.3em);
+}
+
+:where(.icon-end)::after {
+  --icon-end: inherit;
+  content: image-set(linear-gradient(transparent 0 100%), var(--icon-end)) / var(--icon-style-alt, "");
+  display: inline-block;
+  width: var(--icon-style-size, 1em);
+  height: var(--icon-style-size, 1em);
+  background-color: var(--icon-style-color, currentColor);
+  mask: var(--icon-end) no-repeat center / contain;
+  vertical-align: calc(0.5cap - var(--icon-style-size, 1em) / 2 + var(--icon-style-voffset, -0.02em));
+  flex: none;
+  pointer-events: none;
+  forced-color-adjust: none;
+}
+
+:where(.icon-end:not(.icon, :empty))::after {
+  margin-inline-start: var(--icon-style-spacing, 0.3em);
+}
+
+/* Style queries nativos para asignar íconos desde CSS sin clases adicionales */
+@container style(--icon-start) {
+  ::before {
+    --icon-start: inherit;
+    content: "" / var(--icon-style-alt, "");
+    display: inline-block;
+    width: var(--icon-style-size, 1em);
+    height: var(--icon-style-size, 1em);
+    background-color: var(--icon-style-color, currentColor);
+    mask: var(--icon-start) no-repeat center / contain;
+    vertical-align: calc(0.5cap - var(--icon-style-size, 1em) / 2 + var(--icon-style-voffset, -0.02em));
+    flex: none;
+    pointer-events: none;
+    forced-color-adjust: none;
+  }
+
+  :where(:not(.icon, :empty))::before {
+    margin-inline-end: var(--icon-style-spacing, 0.3em);
+  }
+}
+
+@container style(--icon-end) {
+  ::after {
+    --icon-end: inherit;
+    content: "" / var(--icon-style-alt, "");
+    display: inline-block;
+    width: var(--icon-style-size, 1em);
+    height: var(--icon-style-size, 1em);
+    background-color: var(--icon-style-color, currentColor);
+    mask: var(--icon-end) no-repeat center / contain;
+    vertical-align: calc(0.5cap - var(--icon-style-size, 1em) / 2 + var(--icon-style-voffset, -0.02em));
+    flex: none;
+    pointer-events: none;
+    forced-color-adjust: none;
+  }
+
+  :where(:not(.icon, :empty))::after {
+    margin-inline-start: var(--icon-style-spacing, 0.3em);
+  }
+}
+
+/* Workarounds Safari WebKit #301609 / #320220 / #325900 */
+@keyframes webkit-301609 {}
+
+@supports ((-webkit-nbsp-mode: normal) or (-webkit-touch-callout: none) or (font: -apple-system-body)) and (content-visibility: auto) {
+  @property --icon-start {
+    syntax: "*";
+    inherits: true;
+  }
+
+  @property --icon-end {
+    syntax: "*";
+    inherits: true;
+  }
+
+  @layer webkit-301609-fix {
+    ::before,
+    ::after {
+      animation: webkit-301609 0s;
+    }
+  }
+
+  @layer webkit-325900-fix {
+    @container style(--icon-start) {
+      * {
+        --icon-start: initial;
+      }
+    }
+    @container style(--icon-end) {
+      * {
+        --icon-end: initial;
+      }
+    }
+  }
+}
+
+/* Notificaciones Toast sin popeo usando @starting-style */
+.toast-region {
+  position: fixed;
+  inset: auto;
+  top: max(16px, env(safe-area-inset-top));
+  left: 50%;
+  translate: -50% 0;
+  z-index: 90;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+  /* Es un popover (top layer) para quedar por encima de los <dialog> modales:
+     se anulan los estilos por defecto del navegador para popovers. */
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  overflow: visible;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+
+.toast-region:popover-open {
+  display: flex;
+}
+
+.toast-region[popover]:not(:popover-open) {
+  display: none;
+}
+
+.toast-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: var(--radius-pill);
+  background: rgba(16, 18, 16, 0.94);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border-lime);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.02em;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75), 0 0 20px rgba(168, 255, 46, 0.12);
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+  transition:
+    opacity 200ms ease-out,
+    translate 260ms var(--ease-out-smooth),
+    scale 260ms var(--ease-out-smooth);
+}
+
+.toast-item::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--accent-lime);
+  box-shadow: 0 0 8px var(--accent-lime);
+}
+
+/* Aviso con acción (p. ej. "Deshacer"): el único toast que se puede tocar */
+.toast-item--action {
+  pointer-events: auto;
+  padding-right: 6px;
+}
+
+.toast-action {
+  min-height: 34px;
+  margin-left: 6px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: var(--accent-lime);
+  color: var(--text-on-lime);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+@starting-style {
+  .toast-item {
+    opacity: 0;
+    translate: 0 -14px;
+    scale: 0.94;
+  }
+}
+
+.toast-item[data-closing] {
+  opacity: 0;
+  translate: 0 -10px;
+  scale: 0.95;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-item {
+    translate: none;
+    scale: none;
+    transition: opacity 120ms ease-out;
+  }
+  @starting-style {
+    .toast-item {
+      translate: none;
+      scale: none;
+    }
+  }
+  .toast-item[data-closing] {
+    translate: none;
+    scale: none;
+  }
+}
