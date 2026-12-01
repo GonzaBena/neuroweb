@@ -56,3 +56,9 @@ export function describeToolInput(tool, input) {
   else text = JSON.stringify(input);
   return text.length > MAX_TOOL_TEXT ? `${text.slice(0, MAX_TOOL_TEXT)}…` : text;
 }
+
+/** Nombre corto para la tarjeta: de `mcp__servidor__herramienta` queda `herramienta`. */
+export function shortToolName(tool) {
+  if (!tool) return '';
+  return tool.startsWith('mcp__') ? tool.split('__').pop() : tool;
+}
