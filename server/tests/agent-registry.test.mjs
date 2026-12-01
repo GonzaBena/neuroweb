@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { AgentRegistry } from '../services/agent-registry.mjs';
+import { AgentRegistry, normalizeAnswers } from '../services/agent-registry.mjs';
 
 const ev = (name, extra = {}) => ({
   session_id: 'a',
@@ -59,7 +59,7 @@ test('requestPermission se resuelve con decide; la segunda decisión falla', asy
   const { requestId } = r.list()[0].pending;
   assert.equal(r.decide('a', 'allow', requestId), true);
   assert.equal(r.decide('a', 'deny', requestId), false);
-  assert.equal(await p, 'allow');
+  assert.deepEqual(await p, { behavior: 'allow' });
   assert.equal(r.list()[0].pending, null);
   assert.equal(r.list()[0].status, 'working');
 });
@@ -116,7 +116,7 @@ test('decide exige el requestId del pedido que se mostró', async () => {
   assert.notEqual(r.list()[0].pending.requestId, shownId);
   assert.equal(r.decide('a', 'allow', shownId), false);
   assert.equal(r.decide('a', 'allow', r.list()[0].pending.requestId), true);
-  assert.equal(await second, 'allow');
+  assert.deepEqual(await second, { behavior: 'allow' });
 });
 
 test('actividad paralela y Notification no cancelan el permiso pendiente', async () => {
@@ -148,4 +148,54 @@ test('releaseAll libera todos los permisos pendientes hacia la terminal', async 
   r.releaseAll();
   assert.deepEqual(await Promise.all([p1, p2]), [null, null]);
   assert.ok(r.list().every((a) => a.status === 'needs' && a.pending === null));
+});
+
+const QUESTION_INPUT = {
+  questions: [
+    { question: '¿Qué color preferís?', header: 'Color', multiSelect: false,
+      options: [{ label: 'Rojo', description: '' }, { label: 'Verde', description: '' }] },
+    { question: '¿Qué extras?', header: 'Extras', multiSelect: true,
+      options: [{ label: 'Tests', description: '' }, { label: 'Docs', description: '' }] }
+  ]
+};
+const askEvent = () => ev('PermissionRequest', { tool_name: 'AskUserQuestion', tool_input: QUESTION_INPUT });
+
+test('normalizeAnswers valida labels y une el multiSelect con ", "', () => {
+  assert.deepEqual(
+    normalizeAnswers(QUESTION_INPUT, { '¿Qué color preferís?': 'Verde', '¿Qué extras?': ['Tests', 'Docs'] }),
+    { '¿Qué color preferís?': 'Verde', '¿Qué extras?': 'Tests, Docs' }
+  );
+  assert.equal(normalizeAnswers(QUESTION_INPUT, { '¿Qué color preferís?': 'Violeta', '¿Qué extras?': ['Tests'] }), null);
+  assert.equal(normalizeAnswers(QUESTION_INPUT, { '¿Qué color preferís?': 'Verde' }), null);
+  assert.equal(normalizeAnswers(QUESTION_INPUT, { '¿Qué color preferís?': ['Rojo', 'Verde'], '¿Qué extras?': ['Docs'] }), null);
+  assert.equal(normalizeAnswers(QUESTION_INPUT, { '¿Qué color preferís?': 'Verde', '¿Qué extras?': [] }), null);
+});
+
+test('una pregunta por PermissionRequest se contesta con answer', async () => {
+  const r = new AgentRegistry({ isAlive: () => true });
+  const p = r.requestPermission(askEvent(), { hasViewers: true });
+  const { pending } = r.list()[0];
+  assert.equal(pending.kind, 'question');
+  assert.ok(pending.requestId);
+  assert.equal(r.answer('a', 'otro', {}), 'stale');
+  assert.equal(r.answer('a', pending.requestId, { '¿Qué color preferís?': 'Violeta' }), 'invalid');
+  assert.equal(r.list()[0].pending.requestId, pending.requestId, 'sigue pendiente');
+  const answers = { '¿Qué color preferís?': 'Verde', '¿Qué extras?': ['Docs'] };
+  assert.equal(r.answer('a', pending.requestId, answers), 'ok');
+  assert.deepEqual(await p, {
+    behavior: 'allow',
+    updatedInput: { ...QUESTION_INPUT, answers: { '¿Qué color preferís?': 'Verde', '¿Qué extras?': 'Docs' } }
+  });
+  assert.equal(r.list()[0].status, 'working');
+});
+
+test('defer libera la pregunta hacia la terminal', async () => {
+  const r = new AgentRegistry({ isAlive: () => true });
+  const p = r.requestPermission(askEvent(), { hasViewers: true });
+  const { requestId } = r.list()[0].pending;
+  assert.equal(r.defer('a', 'otro'), false);
+  assert.equal(r.defer('a', requestId), true);
+  assert.equal(await p, null);
+  assert.equal(r.list()[0].status, 'needs');
+  assert.equal(r.list()[0].pending, null);
 });

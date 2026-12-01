@@ -11,6 +11,27 @@ import { isDeepStrictEqual } from 'node:util';
 /** Notificaciones que significan "el agente está esperando que hagas algo". */
 const NEEDS_NOTIFICATIONS = new Set(['permission_prompt', 'agent_needs_input', 'elicitation_dialog']);
 
+/**
+ * Valida las respuestas del iPad contra las preguntas de AskUserQuestion y las
+ * normaliza al formato de Claude Code: { "<texto de la pregunta>": "<label>" },
+ * con multiSelect unido por ", ". Devuelve null si falta alguna o un label no existe.
+ */
+export function normalizeAnswers(input, answers) {
+  const questions = Array.isArray(input?.questions) ? input.questions : [];
+  if (questions.length === 0 || !answers || typeof answers !== 'object') return null;
+
+  const out = {};
+  for (const q of questions) {
+    const labels = new Set((q.options || []).map((o) => o.label));
+    const raw = answers[q.question];
+    const picked = Array.isArray(raw) ? raw : raw == null ? [] : [raw];
+    if (picked.length === 0 || (!q.multiSelect && picked.length > 1)) return null;
+    if (!picked.every((label) => typeof label === 'string' && labels.has(label))) return null;
+    out[q.question] = picked.join(', ');
+  }
+  return out;
+}
+
 function defaultIsAlive(pid) {
   if (!pid) return true;
   try {
@@ -108,7 +129,8 @@ export class AgentRegistry extends EventTarget {
 
   /**
    * Registra un pedido de permiso y espera la decisión.
-   * Resuelve 'allow' | 'deny', o null si nadie mira, vence el plazo o se aborta.
+   * Resuelve { behavior, updatedInput? }, o null si nadie mira, vence el plazo, se
+   * aborta o se difiere a la terminal. Un AskUserQuestion queda como pregunta respondible.
    */
   requestPermission(event, { signal, hasViewers = true } = {}) {
     const id = event?.session_id;
@@ -127,7 +149,8 @@ export class AgentRegistry extends EventTarget {
     }
 
     const requestId = randomUUID();
-    const pending = { kind: 'permission', tool: event.tool_name ?? null, input: event.tool_input ?? null, requestId };
+    const kind = event.tool_name === 'AskUserQuestion' ? 'question' : 'permission';
+    const pending = { kind, tool: event.tool_name ?? null, input: event.tool_input ?? null, requestId };
     agent.status = 'needs';
     agent.pending = pending;
 
@@ -155,7 +178,27 @@ export class AgentRegistry extends EventTarget {
    */
   decide(id, behavior, requestId) {
     if (this.#waiting.get(id)?.requestId !== requestId) return false;
-    this.#settle(id, behavior);
+    this.#settle(id, { behavior });
+    return true;
+  }
+
+  /**
+   * Contesta una pregunta pendiente. 'ok' | 'stale' (no es el pedido actual) |
+   * 'invalid' (respuestas incompletas o con opciones que no existen; sigue pendiente).
+   */
+  answer(id, requestId, answers) {
+    const waiting = this.#waiting.get(id);
+    if (!waiting || waiting.requestId !== requestId || waiting.pending.kind !== 'question') return 'stale';
+    const normalized = normalizeAnswers(waiting.pending.input, answers);
+    if (!normalized) return 'invalid';
+    this.#settle(id, { behavior: 'allow', updatedInput: { ...waiting.pending.input, answers: normalized } });
+    return 'ok';
+  }
+
+  /** Libera el pedido hacia la terminal (el usuario prefiere responder en la PC). */
+  defer(id, requestId) {
+    if (this.#waiting.get(id)?.requestId !== requestId) return false;
+    this.#settle(id, null);
     return true;
   }
 

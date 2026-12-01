@@ -168,3 +168,28 @@ claude ──hook (stdin JSON)──▶ neuroweb-agent-hook.mjs ──HTTP local
 - Los nombres exactos de archivos y clases, dentro de las convenciones actuales.
 - El diseño fino del sprite y las animaciones, dentro de la estética OLED de la app.
 - Cuántas columnas tiene la grilla según la orientación (reusar `grid-layout.js` si encaja).
+
+## Anexo 2026-12-01: contestar preguntas desde el iPad
+
+**Por qué:** en la prueba real, `AskUserQuestion` llega como `PermissionRequest` y la hoja mostraba el
+JSON crudo con Permitir/Denegar. El usuario quería desde el principio poder elegir la opción en el iPad.
+
+**Verificado con un experimento** (Claude interactivo en tmux con un hook de prueba): un
+`PermissionRequest` de `AskUserQuestion` respondido con
+`decision: { behavior: 'allow', updatedInput: { ...tool_input, answers: { "<texto de la pregunta>": "<label>" } } }`
+hace que Claude reciba esa respuesta ("¿Qué color preferís? → Verde").
+
+**Diseño (elegido: opción 2 con la 1 de respaldo):**
+- Un `PermissionRequest` con `tool_name === 'AskUserQuestion'` queda pendiente como
+  `pending.kind = 'question'` con `requestId` (respondible). Un `PreToolUse` de `AskUserQuestion` sin
+  `PermissionRequest` posterior (otros modos de permisos) sigue siendo `question` sin `requestId`: tocar la
+  tarjeta enfoca la terminal (respaldo, opción 1).
+- La hoja, en modo pregunta, muestra cada pregunta con un botón por opción (con su descripción). En
+  `multiSelect` las opciones se alternan y la respuesta es la unión de labels con `", "`. **Enviar** se
+  habilita cuando todas tienen respuesta. **Responder en la PC** libera el pedido (el hook no imprime nada,
+  la pregunta aparece en la terminal) y enfoca la terminal.
+- `POST /api/agents/:id/decision` acepta `{ behavior: 'answer', requestId, answers }` y
+  `{ behavior: 'defer', requestId }`. El servidor valida que cada pregunta tenga respuesta y que cada label
+  exista entre sus opciones (400 si no), y arma `updatedInput`. El long-poll devuelve
+  `{ behavior: 'allow', updatedInput }`, que el hook pasa tal cual.
+- Sin texto libre ("Other") en v1.

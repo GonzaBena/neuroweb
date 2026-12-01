@@ -192,4 +192,20 @@ export class ApiClient {
   focusAgent(id) {
     return this.request(`/api/agents/${encodeURIComponent(id)}/focus`, { method: 'POST' });
   }
+
+  /** Contesta una pregunta (AskUserQuestion) de un agente: { "<pregunta>": label | label[] } */
+  answerAgent(id, requestId, answers) {
+    return this.request(`/api/agents/${encodeURIComponent(id)}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ behavior: 'answer', requestId, answers })
+    });
+  }
+
+  /** Deja el pedido para responderlo en la terminal de la PC */
+  deferAgent(id, requestId) {
+    return this.request(`/api/agents/${encodeURIComponent(id)}/decision`, {
+      method: 'POST',
+      body: JSON.stringify({ behavior: 'defer', requestId })
+    });
+  }
 }

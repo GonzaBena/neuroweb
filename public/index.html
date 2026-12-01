@@ -197,21 +197,26 @@
     </form>
   </dialog>
 
-  <!-- ==================== HOJA DE PERMISO DE UN AGENTE ==================== -->
-  <dialog class="app-dialog" id="permission-dialog" aria-labelledby="permission-dialog-title">
+  <!-- ==================== HOJA DE PERMISO O PREGUNTA DE UN AGENTE ==================== -->
+  <dialog class="app-dialog" id="permission-dialog" aria-labelledby="permission-dialog-title" data-mode="permission">
     <div class="dialog-card dialog-card--compact">
       <header class="dialog-header">
-        <h2 id="permission-dialog-title"><span data-permission-project></span> pide permiso</h2>
+        <h2 id="permission-dialog-title"><span data-permission-project></span> <span data-permission-verb>pide permiso</span></h2>
         <button type="button" class="icon icon-close-btn" data-permission-close aria-label="Cerrar sin responder"></button>
       </header>
-      <div class="permission-body">
+      <div class="permission-body" data-only="permission">
         <p class="permission-tool" data-permission-tool></p>
         <pre class="permission-detail" data-permission-detail></pre>
       </div>
+      <div class="question-body" data-only="question" data-question-list></div>
       <footer class="dialog-footer">
-        <div class="dialog-footer-right permission-actions">
+        <div class="dialog-footer-right permission-actions" data-only="permission">
           <button type="button" class="btn-secondary" data-permission-deny>Denegar</button>
           <button type="button" class="btn-primary" data-permission-allow>Permitir</button>
+        </div>
+        <div class="dialog-footer-right permission-actions" data-only="question">
+          <button type="button" class="btn-secondary" data-question-defer>Responder en la PC</button>
+          <button type="button" class="btn-primary" data-question-send disabled>Enviar</button>
         </div>
       </footer>
     </div>

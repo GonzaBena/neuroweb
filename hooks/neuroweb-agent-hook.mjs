@@ -18,10 +18,10 @@ const EVENT_TIMEOUT_MS = 500;
 const PERMISSION_TIMEOUT_MS = 125_000;
 
 /** JSON que Claude Code espera en stdout para responder un PermissionRequest. */
-export function buildPermissionOutput(behavior) {
+export function buildPermissionOutput(behavior, updatedInput) {
   const decision = behavior === 'deny'
     ? { behavior: 'deny', message: 'Denegado desde Neuroweb' }
-    : { behavior: 'allow' };
+    : { behavior: 'allow', ...(updatedInput ? { updatedInput } : {}) };
   return { hookSpecificOutput: { hookEventName: 'PermissionRequest', decision } };
 }
 
@@ -43,9 +43,10 @@ export async function main({ stdin, fetchImpl = fetch, baseUrl = DEFAULT_URL, pp
     });
 
     if (!isPermission || !res.ok) return '';
-    const { behavior } = await res.json();
+    // updatedInput llega cuando el iPad contestó un AskUserQuestion (lleva `answers`)
+    const { behavior, updatedInput } = await res.json();
     if (behavior !== 'allow' && behavior !== 'deny') return '';
-    return JSON.stringify(buildPermissionOutput(behavior));
+    return JSON.stringify(buildPermissionOutput(behavior, updatedInput));
   } catch {
     return '';
   }

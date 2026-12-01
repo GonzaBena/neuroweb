@@ -44,11 +44,11 @@ export async function handleAgentsRoutes(req, res, pathname, context) {
     res.on('close', () => {
       if (!res.writableFinished) abort.abort();
     });
-    const behavior = await agentRegistry.requestPermission(event, {
+    const decision = await agentRegistry.requestPermission(event, {
       signal: abort.signal,
       hasViewers: hasViewers()
     });
-    if (!abort.signal.aborted) sendJson(res, 200, { behavior });
+    if (!abort.signal.aborted) sendJson(res, 200, decision ?? { behavior: null });
     return true;
   }
 
@@ -57,13 +57,27 @@ export async function handleAgentsRoutes(req, res, pathname, context) {
     const id = decodeURIComponent(match[1]);
 
     if (match[2] === 'decision') {
-      const { behavior, requestId } = await readJsonBody(req);
+      const { behavior, requestId, answers } = await readJsonBody(req);
+      const stale = () => sendJson(res, 409, { error: 'Ese pedido ya se respondió.' });
+
+      if (behavior === 'answer') {
+        const result = agentRegistry.answer(id, requestId, answers);
+        if (result === 'invalid') sendJson(res, 400, { error: 'Falta responder alguna pregunta o la opción no existe.' });
+        else if (result === 'stale') stale();
+        else sendJson(res, 200, { ok: true });
+        return true;
+      }
+      if (behavior === 'defer') {
+        if (agentRegistry.defer(id, requestId)) sendJson(res, 200, { ok: true });
+        else stale();
+        return true;
+      }
       if (behavior !== 'allow' && behavior !== 'deny') {
-        sendJson(res, 400, { error: 'La decisión debe ser allow o deny.' });
+        sendJson(res, 400, { error: 'La decisión debe ser allow, deny, answer o defer.' });
         return true;
       }
       if (!agentRegistry.decide(id, behavior, requestId)) {
-        sendJson(res, 409, { error: 'Ese pedido ya se respondió.' });
+        stale();
         return true;
       }
       sendJson(res, 200, { ok: true });

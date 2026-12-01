@@ -149,3 +149,35 @@ test('un socket que no responde el latido se descarta', async () => {
     delete process.env.NEUROWEB_WS_HEARTBEAT_MS;
   }
 });
+
+test('contestar una pregunta desde el iPad devuelve updatedInput al hook', async () => {
+  await withServer(async ({ base, openViewer }) => {
+    const viewer = await openViewer();
+    const input = { questions: [{ question: '¿Color?', header: 'Color', multiSelect: false,
+      options: [{ label: 'Rojo', description: '' }, { label: 'Verde', description: '' }] }] };
+    const perm = post(`${base}/api/agents/permission`, hookEvent('PermissionRequest', { tool_name: 'AskUserQuestion', tool_input: input }));
+    const msg = await waitFor(() =>
+      viewer.messages.find((m) => m.type === 'agents' && m.payload[0]?.pending?.kind === 'question')
+    );
+    const { requestId } = msg.payload[0].pending;
+    const decide = (body) => post(`${base}/api/agents/a/decision`, body);
+    assert.equal((await decide({ behavior: 'answer', requestId, answers: { '¿Color?': 'Azul' } })).status, 400);
+    assert.equal((await decide({ behavior: 'answer', requestId: 'otro', answers: { '¿Color?': 'Verde' } })).status, 409);
+    assert.equal((await decide({ behavior: 'answer', requestId, answers: { '¿Color?': 'Verde' } })).status, 200);
+    assert.deepEqual(await (await perm).json(), {
+      behavior: 'allow',
+      updatedInput: { ...input, answers: { '¿Color?': 'Verde' } }
+    });
+  });
+});
+
+test('responder en la PC (defer) libera la pregunta con behavior null', async () => {
+  await withServer(async ({ base, openViewer }) => {
+    const viewer = await openViewer();
+    const perm = post(`${base}/api/agents/permission`, hookEvent('PermissionRequest', { tool_name: 'AskUserQuestion', tool_input: { questions: [] } }));
+    const msg = await waitFor(() => viewer.messages.find((m) => m.payload?.[0]?.pending?.requestId));
+    const { requestId } = msg.payload[0].pending;
+    assert.equal((await post(`${base}/api/agents/a/decision`, { behavior: 'defer', requestId })).status, 200);
+    assert.deepEqual(await (await perm).json(), { behavior: null });
+  });
+});

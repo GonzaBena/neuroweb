@@ -99,7 +99,9 @@ export class AgentsPanel {
     card.querySelector('.agent-status').textContent = label;
     card.querySelector('.agent-ago').textContent = formatAgo(Date.now() - agent.updatedAt);
 
-    const action = agent.pending?.kind === 'permission' ? 'responder el permiso' : 'abrir su terminal en la PC';
+    const action = agent.pending?.requestId
+      ? (agent.pending.kind === 'question' ? 'responder la pregunta' : 'responder el permiso')
+      : 'abrir su terminal en la PC';
     card.setAttribute('aria-label', `${agent.project}, ${label}. Tocá para ${action}.`);
   }
 
@@ -123,7 +125,8 @@ export class AgentsPanel {
     const agent = this.store.agents.find((a) => a.id === card.dataset.agentId);
     if (!agent) return;
 
-    if (agent.pending?.kind === 'permission') {
+    // Permiso o pregunta respondible (tiene requestId): se contesta desde el iPad
+    if (agent.pending?.requestId) {
       this.onPermission?.(agent);
       return;
     }

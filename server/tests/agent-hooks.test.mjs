@@ -112,3 +112,16 @@ test('hook de evento común postea a /events y no imprime nada', async () => {
   assert.equal(posted.body.pid, 7);
   assert.equal(posted.body.hook_event_name, 'Stop');
 });
+
+test('hook pasa updatedInput cuando el iPad contestó una pregunta', async () => {
+  const updatedInput = { questions: [], answers: { '¿Color?': 'Verde' } };
+  const fetchImpl = async () => new Response(JSON.stringify({ behavior: 'allow', updatedInput }));
+  const out = await main({
+    stdin: JSON.stringify({ session_id: 's', cwd: '/p', hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion' }),
+    fetchImpl,
+    baseUrl: 'http://x',
+    ppid: 1
+  });
+  assert.deepEqual(JSON.parse(out), buildPermissionOutput('allow', updatedInput));
+  assert.deepEqual(JSON.parse(out).hookSpecificOutput.decision, { behavior: 'allow', updatedInput });
+});
