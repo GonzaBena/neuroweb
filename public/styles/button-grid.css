@@ -347,41 +347,48 @@
   color: rgba(235, 240, 232, 0.65);
 }
 
-/* ==================== PAD VACÍO (+ ASIGNAR) ==================== */
+/* ==================== PAD VACÍO (+) ==================== */
 
+/* Hueco casi invisible: contorno punteado tenue y un "+" apagado */
 .deck-btn--empty {
-  background: var(--surface-empty);
-  border: 1px solid rgba(255, 255, 255, 0.045);
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.07);
   box-shadow: none;
-}
-
-@media (hover: hover) {
-  .deck-btn--empty:hover {
-    background: #121512;
-    border-color: rgba(168, 255, 46, 0.3);
-  }
+  justify-content: center;
+  align-items: center;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    scale var(--dur-fast) ease;
 }
 
 .deck-empty-plus {
   --icon: var(--icon-plus);
-  --icon-style-size: clamp(20px, 16cqmin, 30px);
-  color: var(--text-muted);
+  --icon-style-size: clamp(18px, 14cqmin, 28px);
+  color: rgba(255, 255, 255, 0.14);
   display: inline-grid;
   place-items: center;
   transition: color 180ms ease;
 }
 
-.deck-empty-label {
-  font-family: var(--font-mono);
-  font-size: clamp(0.62rem, 5.5cqmin, 0.74rem);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+.deck-btn--empty:active {
+  background: rgba(168, 255, 46, 0.04);
+  border-color: rgba(168, 255, 46, 0.3);
+  scale: 0.98;
+}
+
+.deck-btn--empty:active .deck-empty-plus,
+.deck-tile.is-drop-target .deck-empty-plus {
+  color: var(--accent-lime);
 }
 
 @media (hover: hover) {
-  .deck-btn--empty:hover .deck-empty-plus,
-  .deck-btn--empty:hover .deck-empty-label {
+  .deck-btn--empty:hover {
+    background: rgba(168, 255, 46, 0.03);
+    border-color: rgba(168, 255, 46, 0.3);
+  }
+
+  .deck-btn--empty:hover .deck-empty-plus {
     color: var(--accent-lime);
   }
 }

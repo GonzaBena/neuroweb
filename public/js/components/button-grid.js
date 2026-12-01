@@ -416,26 +416,14 @@ export class ButtonGrid {
 
     const slotCode = String(slot + 1).padStart(2, '0');
 
-    // Pad vacío interactivo (+ ASIGNAR)
+    // Pad vacío interactivo (+)
     if (!buttonData) {
       const emptyBtn = document.createElement('button');
       emptyBtn.type = 'button';
       emptyBtn.className = 'deck-btn deck-btn--empty';
       emptyBtn.setAttribute('aria-label', `Asignar botón en espacio ${slotCode}`);
-      emptyBtn.innerHTML = `
-        <div class="pad-top">
-          <span class="pad-index">${slotCode}</span>
-          <span class="pad-index">SLOT</span>
-        </div>
-        <div class="pad-center">
-          <span class="icon deck-empty-plus" aria-hidden="true"></span>
-          <span class="deck-empty-label">Asignar</span>
-        </div>
-        <div class="pad-bottom">
-          <span>VACÍO</span>
-          <span>--</span>
-        </div>
-      `;
+      // Solo un "+" tenue: los huecos no compiten con los pads asignados
+      emptyBtn.innerHTML = '<span class="icon deck-empty-plus" aria-hidden="true"></span>';
       emptyBtn.addEventListener('click', () => {
         this.onOpenEditor({ slot, parentId: this.currentFolderId, button: null });
       });
