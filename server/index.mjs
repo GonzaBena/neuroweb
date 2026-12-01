@@ -22,6 +22,7 @@ import { SystemControlService } from './services/system-control.mjs';
 import { AppDiscoveryService } from './services/app-discovery.mjs';
 import { ActionRunner } from './services/action-runner.mjs';
 import { AgentRegistry } from './services/agent-registry.mjs';
+import { focusAgentWindow } from './services/agent-window.mjs';
 import { routeApiRequest } from './routes/api-router.mjs';
 
 const MIME_TYPES = {
@@ -110,7 +111,8 @@ export async function startServer(port = SERVER_PORT, host = SERVER_HOST) {
     broadcast,
     broadcastSystemStatus,
     agentRegistry,
-    hasViewers: () => clients.size > 0
+    hasViewers: () => clients.size > 0,
+    focusAgentWindow
   };
 
   // Panel de Agentes: cada cambio de sesión se difunde a todos los dispositivos
