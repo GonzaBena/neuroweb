@@ -11,7 +11,9 @@
     "stop": "./neuroweb.sh stop",
     "restart": "./neuroweb.sh restart",
     "status": "./neuroweb.sh status",
-    "logs": "./neuroweb.sh logs"
+    "logs": "./neuroweb.sh logs",
+    "hooks:install": "node scripts/agent-hooks.mjs install",
+    "hooks:uninstall": "node scripts/agent-hooks.mjs uninstall"
   },
   "dependencies": {
     "qrcode": "^1.5.4",
