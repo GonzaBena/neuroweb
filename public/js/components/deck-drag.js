@@ -11,6 +11,8 @@ const LONG_PRESS_MS = 350;
 const MOVE_TOLERANCE_PX = 8;
 const EDGE_SCROLL_PX = 56;
 const EDGE_SCROLL_SPEED = 12;
+const PAGER_DWELL_MS = 550;
+const PAGER_SLOP_PX = 16;
 
 export class DeckDrag {
   /**
@@ -19,11 +21,15 @@ export class DeckDrag {
    * @param {HTMLElement} [opts.breadcrumbEl]  Migas de pan (`[data-crumb]`), también destinos.
    * @param {HTMLElement} [opts.scrollEl]      Contenedor con scroll para el auto-scroll.
    * @param {HTMLElement} [opts.trashEl]       Tacho de basura: soltar encima elimina el pad.
+   * @param {HTMLElement} [opts.pagerEl]       Rueda de páginas: quedarse encima pasa de página.
+   * @param {(direction: number) => void} [opts.onPagerDwell]
    * @param {(el: Element) => object|null} opts.resolveTarget  Traduce un elemento a un destino.
    * @param {(source: object, target: object) => boolean} opts.canDrop
    * @param {(source: object, target: object) => void} opts.onDrop
    */
-  constructor({ gridEl, breadcrumbEl, scrollEl, trashEl, resolveTarget, canDrop, onDrop }) {
+  constructor({ gridEl, breadcrumbEl, scrollEl, trashEl, pagerEl, onPagerDwell, resolveTarget, canDrop, onDrop }) {
+    this.pagerEl = pagerEl;
+    this.onPagerDwell = onPagerDwell;
     this.gridEl = gridEl;
     this.trashEl = trashEl;
     this.breadcrumbEl = breadcrumbEl;
@@ -60,6 +66,11 @@ export class DeckDrag {
 
   get isDragging() {
     return Boolean(this.drag);
+  }
+
+  /** Id del pad que se está arrastrando (para re-atenuarlo si se re-renderiza la grilla) */
+  get dragSourceId() {
+    return this.drag?.source?.id ?? null;
   }
 
   handleDown(event) {
@@ -255,6 +266,7 @@ export class DeckDrag {
   /** Desplaza la grilla cuando el puntero se acerca al borde superior o inferior */
   autoScrollTick() {
     if (!this.drag) return;
+    this.pagerDwellTick();
     const scroller = this.scrollEl;
     if (scroller) {
       const rect = scroller.getBoundingClientRect();
@@ -270,6 +282,36 @@ export class DeckDrag {
       }
     }
     this.drag.raf = requestAnimationFrame(this.autoScrollTick);
+  }
+
+  /**
+   * Con el pad quieto sobre la rueda de páginas: tras PAGER_DWELL_MS pasa a la página
+   * anterior (mitad de arriba) o siguiente (mitad de abajo), y repite si sigue ahí.
+   */
+  pagerDwellTick() {
+    const pager = this.pagerEl;
+    if (!pager || !this.onPagerDwell || !pager.classList.contains('is-visible')) return;
+    const rect = pager.getBoundingClientRect();
+    const { lastX: x, lastY: y } = this.drag;
+    const inside = x >= rect.left - PAGER_SLOP_PX && x <= rect.right + PAGER_SLOP_PX &&
+      y >= rect.top && y <= rect.bottom;
+    const direction = y < rect.top + rect.height / 2 ? -1 : 1;
+
+    pager.classList.toggle('is-drag-hover', inside);
+    pager.dataset.dragDirection = inside ? (direction < 0 ? 'up' : 'down') : '';
+    if (!inside) {
+      this.drag.pagerDwell = null;
+      return;
+    }
+    const now = performance.now();
+    const dwell = this.drag.pagerDwell;
+    if (!dwell || dwell.direction !== direction) {
+      this.drag.pagerDwell = { direction, since: now };
+    } else if (now - dwell.since >= PAGER_DWELL_MS) {
+      this.onPagerDwell(direction);
+      dwell.since = now; // sigue pasando páginas mientras se mantenga encima
+      this.updateTarget(x, y);
+    }
   }
 
   /** Tras soltar, el navegador dispara un click sobre el pad: lo descartamos */
@@ -291,9 +333,13 @@ export class DeckDrag {
     if (this.drag) {
       cancelAnimationFrame(this.drag.raf);
       this.drag.ghost?.remove();
+      // El origen puede haberse re-creado al cambiar de página durante el arrastre
       this.drag.tile.classList.remove('is-drag-source');
+      for (const el of this.gridEl.querySelectorAll('.is-drag-source')) el.classList.remove('is-drag-source');
       this.drag.targetEl?.classList.remove('is-drop-target');
       this.drag = null;
+      this.pagerEl?.classList.remove('is-drag-hover');
+      if (this.pagerEl) this.pagerEl.dataset.dragDirection = '';
       document.documentElement.classList.remove('is-deck-dragging');
       this.breadcrumbEl?.classList.remove('is-drop-zone');
       window.removeEventListener('keydown', this.handleKey);

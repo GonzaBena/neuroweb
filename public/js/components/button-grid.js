@@ -10,7 +10,13 @@
 import { runScopedTransition } from '../core/transitions.js';
 import { getPadIconSvg } from '../core/icons.js';
 import { DeckDrag } from './deck-drag.js';
+import { DeckPager } from './deck-pager.js';
 import { readSwipe, swallowNextClick } from '../core/gestures.js';
+
+/** Cada página de la botonera es una vista fija de 4 × 3 */
+const GRID_COLS = 4;
+const GRID_ROWS = 3;
+const PAGE_SIZE = GRID_COLS * GRID_ROWS;
 
 /** Tiempo que el aviso de borrado ofrece "Deshacer" */
 const UNDO_WINDOW_MS = 6000;
@@ -26,18 +32,21 @@ const ACTION_TYPE_TAG = {
 };
 
 export class ButtonGrid {
-  constructor({ store, api, gridEl, breadcrumbEl, scrollEl, trashEl, onOpenEditor, onActionExecuted, toast }) {
+  constructor({ store, api, gridEl, breadcrumbEl, scrollEl, trashEl, pagerEl, onOpenEditor, onActionExecuted, toast }) {
     this.store = store;
     this.api = api;
     this.gridEl = gridEl;
     this.breadcrumbEl = breadcrumbEl;
     this.scrollEl = scrollEl;
     this.trashEl = trashEl;
+    this.pagerEl = pagerEl;
     this.onOpenEditor = onOpenEditor;
     this.onActionExecuted = onActionExecuted;
     this.toast = toast;
     this.tileCache = new Map();
     this.currentFolderId = null;
+    this.currentPage = 0;
+    this.pageCount = 1;
   }
 
   init() {
@@ -52,9 +61,17 @@ export class ButtonGrid {
       trashEl: this.trashEl,
       resolveTarget: (el) => this.#resolveDropTarget(el),
       canDrop: (source, target) => this.#canDrop(source, target),
-      onDrop: (source, target) => this.#handleDrop(source, target)
+      onDrop: (source, target) => this.#handleDrop(source, target),
+      pagerEl: this.pagerEl,
+      // Pad quieto sobre la rueda mientras se arrastra: pasa de página
+      onPagerDwell: (direction) => this.pager?.step(direction)
     });
     this.drag.init();
+
+    if (this.pagerEl) {
+      this.pager = new DeckPager({ el: this.pagerEl, onChange: (page) => this.goToPage(page) });
+      this.pager.init();
+    }
     this.#setupFolderBackSwipe();
 
     this.render();
@@ -88,8 +105,17 @@ export class ButtonGrid {
   openFolder(folderId) {
     if (this.currentFolderId === folderId) return;
     this.currentFolderId = folderId;
-    if (this.scrollEl) this.scrollEl.scrollTop = 0;
+    this.currentPage = 0;
     this.render();
+  }
+
+  /** Cambia de página (lo llama la rueda); anima la grilla en la dirección del giro */
+  goToPage(page) {
+    const next = Math.max(0, Math.min(this.pageCount - 1, page));
+    if (next === this.currentPage) return;
+    const direction = Math.sign(next - this.currentPage);
+    this.currentPage = next;
+    this.render({ pageDirection: direction });
   }
 
   /** Ruta desde la raíz hasta la carpeta actual: [{ id, title }] */
@@ -246,7 +272,7 @@ export class ButtonGrid {
     return result;
   }
 
-  render() {
+  render({ pageDirection = 0 } = {}) {
     const allButtons = this.store.state.buttons;
 
     // Si la carpeta abierta ya no existe (p. ej. se borró desde otro dispositivo), vuelve a Inicio
@@ -263,26 +289,27 @@ export class ButtonGrid {
     }
     this.childCounts = childCounts;
 
-    const cols = 4;
-    const rows = 3;
-
+    // Páginas de 12: tantas como hagan falta para el slot más alto, y una más vacía
+    // cuando todas están llenas para que siempre haya dónde asignar un botón nuevo
     const bySlot = new Map(buttons.map((b) => [b.slot, b]));
     const highestSlot = buttons.reduce((max, b) => Math.max(max, b.slot), -1);
-    const minVisible = cols * rows;
-    const allSlotsOccupied =
-      buttons.length >= minVisible &&
-      Array.from({ length: minVisible }, (_, i) => bySlot.has(i)).every(Boolean);
-    const totalSlots = Math.max(minVisible, highestSlot + (allSlotsOccupied ? 2 : 1));
+    let pageCount = Math.max(1, Math.ceil((highestSlot + 1) / PAGE_SIZE));
+    const allPagesFull = buttons.length >= pageCount * PAGE_SIZE &&
+      Array.from({ length: pageCount * PAGE_SIZE }, (_, i) => bySlot.has(i)).every(Boolean);
+    if (allPagesFull) pageCount += 1;
+    this.pageCount = pageCount;
+    this.currentPage = Math.min(this.currentPage, pageCount - 1);
+    const firstSlot = this.currentPage * PAGE_SIZE;
 
-    runScopedTransition(this.gridEl, () => {
+    const update = () => {
       this.#renderBreadcrumb();
-      this.gridEl.style.setProperty('--grid-cols', String(cols));
-      this.gridEl.style.setProperty('--grid-rows', String(rows));
+      this.gridEl.style.setProperty('--grid-cols', String(GRID_COLS));
+      this.gridEl.style.setProperty('--grid-rows', String(GRID_ROWS));
 
       const nextNodes = [];
       const nextCache = new Map();
 
-      for (let slot = 0; slot < totalSlots; slot += 1) {
+      for (let slot = firstSlot; slot < firstSlot + PAGE_SIZE; slot += 1) {
         const buttonData = bySlot.get(slot) || null;
         const cacheKey = buttonData ? `btn:${buttonData.id}` : `empty:${folderId ?? ''}:${slot}`;
         let tileEl = this.tileCache.get(cacheKey);
@@ -299,7 +326,35 @@ export class ButtonGrid {
 
       this.tileCache = nextCache;
       this.gridEl.replaceChildren(...nextNodes);
-    });
+
+      // Si se pasa de página arrastrando un pad, su origen sigue atenuado al volver
+      const draggedId = this.drag?.dragSourceId;
+      if (draggedId) {
+        this.gridEl.querySelector(`.deck-tile[data-button-id="${CSS.escape(draggedId)}"]`)
+          ?.classList.add('is-drag-source');
+      }
+    };
+
+    if (pageDirection) {
+      // Cambio de página: la grilla nueva entra desde el lado hacia el que giró la rueda
+      update();
+      this.#animatePageIn(pageDirection);
+    } else {
+      runScopedTransition(this.gridEl, update);
+    }
+    this.pager?.update(pageCount, this.currentPage);
+  }
+
+  #animatePageIn(direction) {
+    if (!this.gridEl.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    this.pageAnim?.cancel();
+    this.pageAnim = this.gridEl.animate(
+      [
+        { translate: `0 ${direction * 36}px`, opacity: 0, filter: 'blur(3px)' },
+        { translate: '0 0', opacity: 1, filter: 'blur(0)' }
+      ],
+      { duration: 260, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+    );
   }
 
   #createTileElement(slot, buttonData) {

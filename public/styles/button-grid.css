@@ -8,16 +8,20 @@
 .deck-screen {
   display: grid;
   grid-template-rows: auto 1fr;
+  /* Columna fija para la rueda de páginas: aparece y desaparece sin mover la grilla */
+  grid-template-columns: minmax(0, 1fr) var(--pager-width, 34px);
   background: var(--bg-oled);
   padding:
     max(12px, env(safe-area-inset-top))
-    max(18px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-right))
     max(18px, env(safe-area-inset-bottom))
     max(18px, env(safe-area-inset-left));
-  gap: 12px;
+  row-gap: 12px;
+  column-gap: 10px;
 }
 
 .deck-topbar {
+  grid-column: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -94,10 +98,10 @@
   border-radius: var(--radius-xl);
   background: #090a09;
   border: 1px solid var(--border-subtle);
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: none;
+  /* Sin scroll: las páginas de 4 × 3 se recorren con la rueda de la derecha */
+  overflow: hidden;
   container-type: size;
+  grid-column: 1;
 }
 
 .deck-grid-wrapper::-webkit-scrollbar {
@@ -811,5 +815,174 @@
     animation: none;
     scale: none;
     translate: none;
+  }
+}
+
+/* ==================== RUEDA DE PÁGINAS (PERILLA DE RAYITAS) ==================== */
+
+.deck-pager {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: center;
+  position: relative;
+  width: var(--pager-width, 34px);
+  height: min(440px, 62%);
+  border-radius: 12px;
+  /* Rueda empotrada vista de canto: más oscura en los bordes, como un cilindro */
+  background:
+    linear-gradient(180deg, rgba(0, 0, 0, 0.9) 0%, transparent 22%, transparent 78%, rgba(0, 0, 0, 0.9) 100%),
+    linear-gradient(90deg, #070807 0%, #121412 50%, #070807 100%);
+  border: 1px solid var(--border-subtle);
+  box-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.8);
+  touch-action: none;
+  cursor: grab;
+  outline-offset: 3px;
+
+  /* Fade-out: se desvanece y se corre un poco hacia afuera */
+  opacity: 0;
+  visibility: hidden;
+  translate: 10px 0;
+  pointer-events: none;
+  transition:
+    opacity 260ms ease,
+    translate 320ms var(--ease-out-smooth),
+    border-color 160ms ease,
+    visibility 0s linear 320ms;
+}
+
+/* Fade-in */
+.deck-pager.is-visible {
+  opacity: 1;
+  visibility: visible;
+  translate: 0 0;
+  pointer-events: auto;
+  transition:
+    opacity 320ms ease,
+    translate 420ms var(--ease-out-smooth),
+    border-color 160ms ease,
+    visibility 0s;
+}
+
+.deck-pager.is-turning {
+  cursor: grabbing;
+  border-color: var(--border-lime);
+}
+
+.pager-drum {
+  position: absolute;
+  inset: 4px 0 26px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.pager-tick {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 2px;
+  margin: -1px 0 0 -7px;
+  border-radius: 1px;
+  background: var(--text-muted);
+  will-change: translate, scale, opacity;
+}
+
+/* Rayita de página: más larga y clara (como las marcas grandes de una perilla) */
+.pager-tick.is-page {
+  width: 22px;
+  margin-left: -11px;
+  background: var(--text-secondary);
+}
+
+.pager-tick.is-current {
+  background: var(--accent-lime);
+  box-shadow: 0 0 8px var(--accent-lime-glow);
+}
+
+.deck-pager.is-turning .pager-tick:not(.is-current) {
+  background: var(--text-secondary);
+}
+
+/* Muesca fija que marca el centro: la página que queda frente a ella es la actual */
+.pager-notch {
+  position: absolute;
+  left: -1px;
+  top: calc((100% - 22px) / 2 - 5px);
+  width: 0;
+  height: 0;
+  border-top: 5px solid transparent;
+  border-bottom: 5px solid transparent;
+  border-left: 6px solid var(--accent-lime);
+  filter: drop-shadow(0 0 4px var(--accent-lime-glow));
+  pointer-events: none;
+}
+
+/* "Clic" al encastrar en una página */
+.deck-pager.is-clicking .pager-notch {
+  animation: pager-click 220ms ease-out;
+}
+
+@keyframes pager-click {
+  0% { scale: 1; }
+  35% { scale: 1.6; }
+  100% { scale: 1; }
+}
+
+.pager-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 6px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  letter-spacing: 0.02em;
+  color: var(--text-muted);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.deck-pager.is-turning .pager-label,
+.deck-pager.is-clicking .pager-label {
+  color: var(--accent-lime);
+}
+
+/* Arrastrando un pad sobre la rueda: se ilumina la mitad hacia donde va a pasar */
+.deck-pager.is-drag-hover {
+  border-color: var(--border-lime);
+}
+
+.deck-pager::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 50%;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.deck-pager[data-drag-direction='up']::after {
+  top: 0;
+  opacity: 1;
+  background: linear-gradient(180deg, var(--accent-lime-soft), transparent);
+}
+
+.deck-pager[data-drag-direction='down']::after {
+  bottom: 0;
+  opacity: 1;
+  background: linear-gradient(0deg, var(--accent-lime-soft), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .deck-pager,
+  .deck-pager.is-visible {
+    translate: none;
+  }
+
+  .deck-pager.is-clicking .pager-notch {
+    animation: none;
   }
 }

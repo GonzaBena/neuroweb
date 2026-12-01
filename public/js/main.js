@@ -97,6 +97,7 @@ async function bootstrap() {
     breadcrumbEl: document.getElementById('deck-breadcrumb'),
     scrollEl: document.getElementById('deck-grid-wrapper'),
     trashEl: document.getElementById('deck-trash'),
+    pagerEl: document.getElementById('deck-pager'),
     onOpenEditor: (target) => editor.open(target),
     onActionExecuted: () => heroManager.pulseReaction(),
     toast
