@@ -51,7 +51,7 @@ export class AgentsPanel {
     document.body.toggleAttribute('data-agents-attention', agents.some((a) => a.status === 'needs'));
 
     const seen = new Set();
-    for (const agent of agents) {
+    for (const [index, agent] of agents.entries()) {
       seen.add(agent.id);
       let entry = this.cards.get(agent.id);
       const hue = projectHue(agent.project);
@@ -61,7 +61,10 @@ export class AgentsPanel {
         this.cards.set(agent.id, entry);
       }
       this.#updateCard(entry.card, agent);
-      this.grid.append(entry.card); // mantiene el orden de la lista
+      // Solo se mueve si cambió el orden: reinsertar la tarjeta que está bajo el dedo
+      // le corta el gesto al navegador y reinicia sus animaciones
+      const current = this.grid.children[index] ?? null;
+      if (current !== entry.card) this.grid.insertBefore(entry.card, current);
     }
     for (const [id, entry] of this.cards) {
       if (!seen.has(id)) {

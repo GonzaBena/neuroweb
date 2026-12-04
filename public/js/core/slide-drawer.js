@@ -7,6 +7,8 @@
  * - side 'left'  (Agentes):           [hoja | cerrado], abierto = scrollLeft 0.
  */
 
+import { AXIS_LOCK_PX, readSwipe, swallowNextClick } from './gestures.js';
+
 /** Píxeles visibles de la hoja según la posición del scroller. */
 export function drawerOpenness(scrollLeft, max, side) {
   return side === 'left' ? max - scrollLeft : scrollLeft;
@@ -24,6 +26,15 @@ export function settleAction(openness, max) {
   return 'complete';
 }
 
+/**
+ * Al soltar un arrastre: ¿cerrar? Manda la intención del dedo (un swipe hacia el borde
+ * cierra aunque la hoja no haya llegado a la mitad); si no hubo swipe, decide la mitad.
+ */
+export function shouldCloseOnRelease({ swipe, side, openness, max }) {
+  const towardEdge = side === 'left' ? -swipe.dx : swipe.dx;
+  return (swipe.passes && towardEdge > 0) || openness < max / 2;
+}
+
 export class SlideDrawer {
   constructor({ drawer, scroller, sheet, openBtn, closeBtn, side = 'right' }) {
     this.drawer = drawer;
@@ -33,6 +44,10 @@ export class SlideDrawer {
     this.closeBtn = closeBtn;
     this.side = side;
     this.isDrawerOpen = false;
+    /** Hacia dónde va la animación en curso: true abrir, false cerrar, null sin destino */
+    this.goingOpen = null;
+    /** Arrastre en curso sobre la hoja */
+    this.drag = null;
   }
 
   get isOpen() {
@@ -57,6 +72,7 @@ export class SlideDrawer {
     this.openBtn?.addEventListener('click', () => this.open());
     this.closeBtn?.addEventListener('click', () => this.close());
     this.#setupScrollSync();
+    this.#setupDrag();
     return this;
   }
 
@@ -79,7 +95,12 @@ export class SlideDrawer {
       );
     }
 
-    this.scroller.scrollTo({ left: this.#leftFor(true), behavior: 'auto' });
+    this.#slideTo(true);
+  }
+
+  #slideTo(open) {
+    this.goingOpen = open;
+    this.scroller.scrollTo({ left: this.#leftFor(open), behavior: 'auto' });
   }
 
   /**
@@ -93,7 +114,7 @@ export class SlideDrawer {
       this.drawer.close();
       return;
     }
-    this.scroller.scrollTo({ left: this.#leftFor(false), behavior: 'auto' });
+    this.#slideTo(false);
   }
 
   #setupScrollSync() {
@@ -116,20 +137,30 @@ export class SlideDrawer {
     let touching = false;
 
     const syncDrawerState = () => {
-      if (!this.drawer.open || touching) return;
+      if (!this.drawer.open || touching || this.drag?.active) return;
       const max = this.#max;
       if (!hasSlidIn || max <= 0) return;
 
-      switch (settleAction(this.#openness(), max)) {
+      const action = settleAction(this.#openness(), max);
+      // Quedó a mitad de camino con un destino ya decidido (animación demorada o cortada):
+      // se retoma hacia ahí, nunca se reabre algo que se estaba cerrando
+      if (this.goingOpen !== null && this.#openness() > 2 && action !== 'open') {
+        this.#slideTo(this.goingOpen);
+        return;
+      }
+
+      switch (action) {
         case 'close':
           this.drawer.close();
           break;
         case 'open':
+          this.goingOpen = null;
+          this.scroller.style.removeProperty('scroll-snap-type');
           this.isDrawerOpen = true;
           this.openBtn?.setAttribute('aria-expanded', 'true');
           break;
         default:
-          this.scroller.scrollTo({ left: this.#leftFor(true), behavior: 'auto' });
+          this.#slideTo(true);
       }
     };
 
@@ -141,6 +172,7 @@ export class SlideDrawer {
     // No decidimos mientras el dedo sigue apoyado (arrastre lento sin eventos de scroll)
     this.scroller.addEventListener('touchstart', () => {
       touching = true;
+      this.goingOpen = null;
       clearTimeout(settleTimer);
     }, { passive: true });
     const endTouch = () => {
@@ -149,6 +181,8 @@ export class SlideDrawer {
     };
     this.scroller.addEventListener('touchend', endTouch, { passive: true });
     this.scroller.addEventListener('touchcancel', endTouch, { passive: true });
+
+    this.scroller.addEventListener('wheel', () => { this.goingOpen = null; }, { passive: true });
 
     let lastOpenness = 0;
     this.scroller.addEventListener('scroll', () => {
@@ -160,7 +194,7 @@ export class SlideDrawer {
 
       // Cierre inmediato cuando la hoja ya casi salió y va hacia afuera: evita el
       // "amague" de quedarse asomando mientras esperamos a que el scroll se asiente
-      if (closing && !touching && hasSlidIn && this.drawer.open && openness < max * 0.1) {
+      if (closing && !touching && !this.drag?.active && hasSlidIn && this.drawer.open && openness < max * 0.1) {
         clearTimeout(settleTimer);
         this.drawer.close();
         return;
@@ -179,6 +213,11 @@ export class SlideDrawer {
       clearTimeout(settleTimer);
       hasSlidIn = false;
       lastOpenness = 0;
+      touching = false;
+      this.drag = null;
+      this.goingOpen = null;
+      this.scroller.style.removeProperty('scroll-snap-type');
+      this.scroller.style.removeProperty('scroll-behavior');
       this.isDrawerOpen = false;
       this.openBtn?.setAttribute('aria-expanded', 'false');
       document.activeElement?.blur();
@@ -191,23 +230,67 @@ export class SlideDrawer {
         this.close();
       }
     });
+  }
 
-    // Permite cerrar con un swipe hacia el borde de origen incluso con ratón/trackpad
-    let dragStart = null;
-    this.sheet.addEventListener('pointerdown', (event) => {
-      if (event.target.closest('input, button')) return;
-      dragStart = { x: event.clientX, y: event.clientY };
+  /**
+   * Arrastre horizontal de la hoja decidido en JS (la hoja tiene `touch-action: pan-y`).
+   * Con el scroll nativo, un swipe que no pasaba la mitad volvía a abrirse, y el snap de
+   * Safari y `scrollTo` se peleaban por la posición.
+   */
+  #setupDrag() {
+    const { sheet, scroller } = this;
+
+    sheet.addEventListener('pointerdown', (event) => {
+      if (!event.isPrimary || (event.pointerType === 'mouse' && event.button !== 0)) return;
+      if (event.target.closest('input')) return; // los sliders son dueños de su gesto
+      this.drag = {
+        pointerId: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        time: performance.now(),
+        active: false
+      };
     });
 
-    this.sheet.addEventListener('pointerup', (event) => {
-      if (!dragStart) return;
-      const dx = event.clientX - dragStart.x;
-      const dy = event.clientY - dragStart.y;
-      dragStart = null;
-      const towardEdge = this.side === 'left' ? -dx : dx;
-      if (towardEdge > 64 && Math.abs(dx) > Math.abs(dy) * 1.25) {
-        this.close();
+    sheet.addEventListener('pointermove', (event) => {
+      const drag = this.drag;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+
+      if (!drag.active) {
+        const dx = event.clientX - drag.x;
+        const dy = event.clientY - drag.y;
+        if (Math.hypot(dx, dy) < AXIS_LOCK_PX) return;
+        if (Math.abs(dx) <= Math.abs(dy)) { this.drag = null; return; }
+        drag.active = true;
+        drag.lockX = event.clientX;
+        drag.lockLeft = scroller.scrollLeft;
+        this.goingOpen = null;
+        try { sheet.setPointerCapture(event.pointerId); } catch { /* puntero ya liberado */ }
+        scroller.style.setProperty('scroll-snap-type', 'none');
+        scroller.style.setProperty('scroll-behavior', 'auto');
       }
+      scroller.scrollLeft = drag.lockLeft - (event.clientX - drag.lockX);
     });
+
+    const finish = (event, cancelled) => {
+      const drag = this.drag;
+      if (!drag || event.pointerId !== drag.pointerId) return;
+      this.drag = null;
+      if (!drag.active) return; // tap: lo maneja el click normal
+
+      swallowNextClick();
+      // El snap vuelve recién al asentarse: reactivarlo antes hace saltar a Safari
+      scroller.style.removeProperty('scroll-behavior');
+      const close = !cancelled && shouldCloseOnRelease({
+        swipe: readSwipe(drag, event),
+        side: this.side,
+        openness: this.#openness(),
+        max: this.#max
+      });
+      if (close) this.close();
+      else this.#slideTo(true);
+    };
+    sheet.addEventListener('pointerup', (event) => finish(event, false));
+    sheet.addEventListener('pointercancel', (event) => finish(event, true));
   }
 }

@@ -10,7 +10,7 @@
 const SWIPE_MIN_PX = 54;
 const FLICK_MIN_PX = 24;
 const FLICK_MIN_SPEED = 0.45; // px/ms
-const AXIS_LOCK_PX = 10; // recorrido que decide si el gesto es horizontal o vertical
+export const AXIS_LOCK_PX = 10; // recorrido que decide si el gesto es horizontal o vertical
 
 /**
  * Mide un gesto entre `start` ({x, y, time}) y un evento de puntero final.

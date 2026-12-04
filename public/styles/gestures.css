@@ -151,6 +151,8 @@
   overflow-x: hidden;
   scroll-snap-align: end;
   scrollbar-width: none;
+  /* El arrastre horizontal lo maneja slide-drawer.js; el navegador solo scrollea en vertical */
+  touch-action: pan-y;
 }
 
 .cc-sheet::-webkit-scrollbar {
