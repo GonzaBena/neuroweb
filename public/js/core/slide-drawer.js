@@ -48,6 +48,8 @@ export class SlideDrawer {
     this.goingOpen = null;
     /** Arrastre en curso sobre la hoja */
     this.drag = null;
+    /** Marca del último scrollTo propio, para no confundir su interrupción con un cierre */
+    this.lastSlideAt = 0;
   }
 
   get isOpen() {
@@ -99,6 +101,8 @@ export class SlideDrawer {
   }
 
   #slideTo(open) {
+    this.lastSlideAt = performance.now();
+    window.__nwLog?.('drawer:slideTo', `${this.side} open=${open} left=${Math.round(this.scroller.scrollLeft)}`);
     this.goingOpen = open;
     this.scroller.scrollTo({ left: this.#leftFor(open), behavior: 'auto' });
   }
@@ -142,9 +146,16 @@ export class SlideDrawer {
       if (!hasSlidIn || max <= 0) return;
 
       const action = settleAction(this.#openness(), max);
+      window.__nwLog?.('drawer:sync', `${this.side} action=${action} goingOpen=${this.goingOpen} openness=${Math.round(this.#openness())}/${Math.round(max)}`);
       // Quedó a mitad de camino con un destino ya decidido (animación demorada o cortada):
       // se retoma hacia ahí, nunca se reabre algo que se estaba cerrando
       if (this.goingOpen !== null && this.#openness() > 2 && action !== 'open') {
+        // Safari también manda `scrollend` cuando un scrollTo interrumpe al anterior: sin
+        // este margen cada retoma reiniciaba la animación (ease-in desde cero) en bucle
+        if (performance.now() - this.lastSlideAt < 300) {
+          scheduleSync(300);
+          return;
+        }
         this.#slideTo(this.goingOpen);
         return;
       }
@@ -262,6 +273,7 @@ export class SlideDrawer {
         if (Math.hypot(dx, dy) < AXIS_LOCK_PX) return;
         if (Math.abs(dx) <= Math.abs(dy)) { this.drag = null; return; }
         drag.active = true;
+        window.__nwLog?.('drawer:drag-start', `${this.side} dx=${Math.round(dx)} dy=${Math.round(dy)}`);
         drag.lockX = event.clientX;
         drag.lockLeft = scroller.scrollLeft;
         this.goingOpen = null;
@@ -269,6 +281,8 @@ export class SlideDrawer {
         scroller.style.setProperty('scroll-snap-type', 'none');
         scroller.style.setProperty('scroll-behavior', 'auto');
       }
+      drag.lastX = event.clientX;
+      drag.lastY = event.clientY;
       scroller.scrollLeft = drag.lockLeft - (event.clientX - drag.lockX);
     });
 
@@ -276,17 +290,22 @@ export class SlideDrawer {
       const drag = this.drag;
       if (!drag || event.pointerId !== drag.pointerId) return;
       this.drag = null;
+      window.__nwLog?.('drawer:release', `${this.side} active=${drag.active} cancelled=${cancelled}`);
       if (!drag.active) return; // tap: lo maneja el click normal
 
       swallowNextClick();
       // El snap vuelve recién al asentarse: reactivarlo antes hace saltar a Safari
       scroller.style.removeProperty('scroll-behavior');
-      const close = !cancelled && shouldCloseOnRelease({
-        swipe: readSwipe(drag, event),
+      // Si el navegador cancela el puntero (pointercancel no trae coordenadas) se decide con
+      // lo último que se vio, en vez de reabrir a ciegas un panel que ya iba cerrándose
+      const end = cancelled ? { clientX: drag.lastX ?? drag.x, clientY: drag.lastY ?? drag.y } : event;
+      const close = shouldCloseOnRelease({
+        swipe: readSwipe(drag, end),
         side: this.side,
         openness: this.#openness(),
         max: this.#max
       });
+      window.__nwLog?.('drawer:decision', `${this.side} close=${close} openness=${Math.round(this.#openness())}/${Math.round(this.#max)}`);
       if (close) this.close();
       else this.#slideTo(true);
     };

@@ -8,6 +8,7 @@ import { AppStore } from './core/store.js';
 import { ApiClient } from './core/api-client.js';
 import { GestureNavigator } from './core/gestures.js';
 import { SlideDrawer } from './core/slide-drawer.js';
+import { setupGestureDebug } from './core/debug-gestures.js';
 import { Hero3D } from './heroes/hero-3d.js';
 import { HeroMascot } from './heroes/hero-mascot.js';
 import { HeroManager } from './heroes/hero-manager.js';
@@ -20,6 +21,7 @@ import { AgentsPanel } from './components/agents-panel.js';
 import { PermissionSheet } from './components/permission-sheet.js';
 
 async function bootstrap() {
+  setupGestureDebug(); // solo actúa con ?debug=1
   const store = new AppStore();
   const api = new ApiClient(store);
   const toast = new ToastManager(document.getElementById('toast-region'));

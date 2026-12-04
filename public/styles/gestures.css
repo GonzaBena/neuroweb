@@ -116,11 +116,15 @@
   grid-template-columns: 100dvw 100dvw;
   width: 100dvw;
   height: 100svh;
-  overflow-x: scroll;
+  /* `hidden`: el dedo no puede scrollear este contenedor (solo slide-drawer.js, por
+     scrollLeft/scrollTo). Safari ignoraba `touch-action` aquí: tras unos ms cancelaba el
+     puntero (pointercancel) y arrastraba el panel de forma nativa, peleando con el JS. */
+  overflow-x: hidden;
   overflow-y: hidden;
   overscroll-behavior: none;
   scrollbar-width: none;
   scroll-snap-type: x mandatory;
+  touch-action: pan-y;
 }
 
 .cc-scroller::-webkit-scrollbar {
